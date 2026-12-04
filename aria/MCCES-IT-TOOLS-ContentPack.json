@@ -3,7 +3,7 @@
   "id": "com.mccesittools.aria.contentpack",
   "name": "MCCES-IT-TOOLS - Security & Anomaly Content Pack",
   "namespace": "MCCESITTools",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "MCCES-IT-TOOLS",
   "description": "VMware Aria Operations for Logs Content Pack for MCCES-IT-TOOLS JSONL audit logs (STIG security alerts, spike detection, failure heatmap, and correlation_id forensic table).",
   "importInstructions": [

@@ -45,7 +45,7 @@ public sealed class PowerShellPluginRunner
             return [];
         }
 
-        var candidates = CollectPluginCandidates(pluginsRootDirectory);
+        var candidates = CollectPluginCandidates(pluginsRootDirectory, _auditLogger);
         var manifests = new List<PluginManifest>();
 
         foreach (var candidate in candidates)
@@ -281,11 +281,14 @@ public sealed class PowerShellPluginRunner
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     }
 
-    private static Runspace CreateVerifiedRunspace()
+    private Runspace CreateVerifiedRunspace()
     {
         var iss = InitialSessionState.CreateDefault();
-        // Signature verification has already succeeded via ISignatureVerifier before reaching runspace creation.
-        iss.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;
+        // When production Authenticode enforcement is active, lock the runspace execution policy to AllSigned;
+        // stubbed unit-test runs keep Bypass when an injected ISignatureVerifier test double is used.
+        iss.ExecutionPolicy = _securityConfig.Environment.RequireAuthenticodeForPlugins && _signatureVerifier is AuthenticodeVerifier
+            ? Microsoft.PowerShell.ExecutionPolicy.AllSigned
+            : Microsoft.PowerShell.ExecutionPolicy.Bypass;
 
         var runspace = RunspaceFactory.CreateRunspace(iss);
         runspace.Open();
@@ -377,17 +380,35 @@ public sealed class PowerShellPluginRunner
         return files.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    private static List<PluginCandidate> CollectPluginCandidates(string pluginsRootDirectory)
+    private static List<PluginCandidate> CollectPluginCandidates(string pluginsRootDirectory, IAuditLogger auditLogger)
     {
         var candidates = new List<PluginCandidate>();
         var rootFull = Path.GetFullPath(pluginsRootDirectory);
+        var rootPrefix = rootFull.EndsWith(Path.DirectorySeparatorChar) ? rootFull : rootFull + Path.DirectorySeparatorChar;
 
         foreach (var subDir in Directory.EnumerateDirectories(rootFull, "*", SearchOption.TopDirectoryOnly)
                      .OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
         {
-            var dirName = Path.GetFileName(subDir);
-            var psd1Files = Directory.GetFiles(subDir, "*.psd1", SearchOption.TopDirectoryOnly);
-            var psm1Files = Directory.GetFiles(subDir, "*.psm1", SearchOption.TopDirectoryOnly);
+            var fullSubDir = Path.GetFullPath(subDir);
+            if ((File.GetAttributes(fullSubDir) & FileAttributes.ReparsePoint) != 0 ||
+                !fullSubDir.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                AuthenticodeVerifier.EmitBlockedAuditEvent(
+                    auditLogger,
+                    new SignatureVerificationResult(
+                        false,
+                        fullSubDir,
+                        "ReparsePointBlocked",
+                        null,
+                        null,
+                        $"Blocked plugin directory '{fullSubDir}' because it is an NTFS symlink/junction or escapes the plugins root."),
+                    context: null);
+                continue;
+            }
+
+            var dirName = Path.GetFileName(fullSubDir);
+            var psd1Files = Directory.GetFiles(fullSubDir, "*.psd1", SearchOption.TopDirectoryOnly);
+            var psm1Files = Directory.GetFiles(fullSubDir, "*.psm1", SearchOption.TopDirectoryOnly);
 
             var preferredManifest = psd1Files.FirstOrDefault(f =>
                 string.Equals(Path.GetFileNameWithoutExtension(f), dirName, StringComparison.OrdinalIgnoreCase))

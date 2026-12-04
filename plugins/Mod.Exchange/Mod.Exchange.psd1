@@ -1,6 +1,6 @@
 ﻿@{
     RootModule        = 'Mod.Exchange.psm1'
-    ModuleVersion     = '1.0.0'
+    ModuleVersion     = '1.0.1'
     GUID              = 'd1b74a8f-6a2e-4d95-bf41-5c7a2e0d4004'
     Author            = 'MCCES-IT-TOOLS'
     CompanyName       = 'MCCES-IT-TOOLS'

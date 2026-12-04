@@ -15,7 +15,7 @@ function Get-PluginManifest {
     return @{
         Id                = 'Mod.ADUsers'
         Name              = 'AD User Provisioning & Teardown'
-        Version           = '1.0.0'
+        Version           = '1.0.1'
         Description       = 'Provisions Smartcard-required Active Directory accounts with DoD UPNs, collision-safe sAMAccountName/CN generation, course OU placement, and class teardown.'
         Author            = 'MCCES-IT-TOOLS'
         Category          = 'Identity'
@@ -664,15 +664,27 @@ function Build-AuditDescription {
     return ($parts -join '; ')
 }
 
+function Test-SafeEndpointFqdn {
+    param([string]$Candidate)
+
+    if ([string]::IsNullOrWhiteSpace($Candidate)) { return $false }
+    $trimmed = $Candidate.Trim()
+    if ($trimmed.Length -gt 253) { return $false }
+    if ($trimmed -match '[/\\:@?#\s]') { return $false }
+    if ([System.Net.IPAddress]::TryParse($trimmed, [ref]$null)) { return $false }
+    if ($trimmed -ieq 'localhost' -or $trimmed -like '*.localhost' -or $trimmed -like '*.local') { return $false }
+    return ($trimmed -match '^[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z][A-Za-z0-9\-]{1,62}$')
+}
+
 function Get-ValidatedPinnedDc {
     param([object]$Context)
 
     $dc = (Get-ObjectField -InputObject $Context -Names @('PinnedDcFqdn')).Trim()
-    if ([string]::IsNullOrWhiteSpace($dc) -or $dc -notmatch '^[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?)+$') {
+    if (-not (Test-SafeEndpointFqdn -Candidate $dc)) {
         return @{
             IsValid = $false
             Value   = $dc
-            Message = "Context.PinnedDcFqdn '$dc' is missing or not a valid domain controller FQDN."
+            Message = "Context.PinnedDcFqdn '$dc' is missing, an IP/loopback literal, or not a valid domain controller FQDN."
         }
     }
 

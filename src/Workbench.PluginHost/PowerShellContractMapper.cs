@@ -26,7 +26,7 @@ internal static class PowerShellContractMapper
         {
             Id = GetString(map, "Id", fallbackId),
             Name = GetString(map, "Name", fallbackId),
-            Version = GetString(map, "Version", "1.0.0"),
+            Version = GetString(map, "Version", "1.0.1"),
             Description = GetString(map, "Description", string.Empty),
             Author = GetString(map, "Author", string.Empty),
             Category = GetString(map, "Category", "General"),

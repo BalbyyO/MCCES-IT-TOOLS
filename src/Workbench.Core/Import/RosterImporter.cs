@@ -11,6 +11,9 @@ namespace Workbench.Core.Import;
 /// </summary>
 public sealed partial class RosterImporter
 {
+    public const long MaxImportFileBytes = 10 * 1024 * 1024;
+    public const int MaxImportRows = 5000;
+
     [GeneratedRegex(@"^\d{10}$", RegexOptions.CultureInvariant)]
     private static partial Regex EdipiAllowlistRegex();
 
@@ -43,6 +46,7 @@ public sealed partial class RosterImporter
     public RosterImportResult ImportXlsx(string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ValidateInputFileSafety(filePath);
         using var workbook = new XLWorkbook(filePath);
         var worksheet = workbook.Worksheets.FirstOrDefault();
         if (worksheet is null)
@@ -67,6 +71,10 @@ public sealed partial class RosterImporter
         var lastCol = usedRange.LastColumn().ColumnNumber();
         var firstRow = usedRange.FirstRow().RowNumber();
         var lastRow = usedRange.LastRow().RowNumber();
+        if (lastRow - firstRow > MaxImportRows)
+        {
+            throw new InvalidDataException($"Roster exceeds maximum supported row limit ({MaxImportRows}).");
+        }
 
         for (var r = firstRow; r <= lastRow; r++)
         {
@@ -85,6 +93,7 @@ public sealed partial class RosterImporter
     public RosterImportResult ImportCsv(string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ValidateInputFileSafety(filePath);
         using var reader = new StreamReader(filePath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var content = reader.ReadToEnd();
         return ImportCsvContent(content);
@@ -111,6 +120,11 @@ public sealed partial class RosterImporter
         {
             diagnostics.Add(new RosterValidationDiagnostic(0, "*", RosterDiagnosticSeverity.Error, "MISSING_HEADER", "Roster file is empty."));
             return new RosterImportResult(validRows, diagnostics, 0);
+        }
+
+        if (rows.Count - 1 > MaxImportRows)
+        {
+            throw new InvalidDataException($"Roster exceeds maximum supported row limit ({MaxImportRows}).");
         }
 
         var headerRow = rows[0];
@@ -158,6 +172,29 @@ public sealed partial class RosterImporter
             var rank = GetCell("Rank");
             var componentRaw = GetCell("Component");
             var courseCode = GetCell("CourseCode");
+
+            foreach (var (colName, rawVal) in new[]
+            {
+                ("EDIPI", edipi),
+                ("FirstName", firstName),
+                ("LastName", lastName),
+                ("Rank", rank),
+                ("Component", componentRaw),
+                ("CourseCode", courseCode)
+            })
+            {
+                if (HasFormulaInjectionPrefix(rawVal))
+                {
+                    diagnostics.Add(new RosterValidationDiagnostic(
+                        rowNumber,
+                        colName,
+                        RosterDiagnosticSeverity.Error,
+                        "FORMULA_INJECTION_BLOCKED",
+                        "Cell begins with a potentially unsafe spreadsheet formula character (=, +, -, @).",
+                        rawVal));
+                    rowHasError = true;
+                }
+            }
 
             if (!EdipiAllowlistRegex().IsMatch(edipi))
             {
@@ -399,5 +436,37 @@ public sealed partial class RosterImporter
         }
 
         return records;
+    }
+
+    public static void ValidateInputFileSafety(string filePath, long maxBytes = MaxImportFileBytes)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (!File.Exists(filePath))
+        {
+            throw new FileNotFoundException("Import file not found.", filePath);
+        }
+
+        var attrs = File.GetAttributes(filePath);
+        if ((attrs & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new InvalidDataException($"Import file '{Path.GetFileName(filePath)}' is a symbolic link/reparse point, which is prohibited.");
+        }
+
+        var info = new FileInfo(filePath);
+        if (info.Length > maxBytes)
+        {
+            throw new InvalidDataException($"Import file '{info.Name}' ({info.Length:N0} bytes) exceeds the {maxBytes:N0}-byte security limit.");
+        }
+    }
+
+    public static bool HasFormulaInjectionPrefix(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var first = value.TrimStart()[0];
+        return first is '=' or '+' or '-' or '@';
     }
 }

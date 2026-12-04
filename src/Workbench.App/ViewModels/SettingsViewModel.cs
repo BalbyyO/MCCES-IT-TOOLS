@@ -681,6 +681,20 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        var coreErrors = ValidateCoreSecurityEndpoints();
+        if (coreErrors.Count > 0)
+        {
+            ValidationErrors.Clear();
+            foreach (var err in coreErrors)
+            {
+                ValidationErrors.Add(err);
+            }
+            OnPropertyChanged(nameof(HasValidationErrors));
+            SaveStatusMessage = $"Save blocked: {coreErrors.Count} endpoint validation error(s).";
+            _console.AppendEntry("FAIL", 1035, "SaveCoreSecurity", "core-security.json", SaveStatusMessage);
+            return;
+        }
+
         IsBusy = true;
         try
         {
@@ -833,9 +847,40 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    private List<string> ValidateCoreSecurityEndpoints()
+    {
+        var errors = new List<string>();
+        if (!string.IsNullOrWhiteSpace(DomainFqdn) && !EndpointValidator.TryValidateFqdn(DomainFqdn, out var domErr))
+        {
+            errors.Add($"Domain FQDN: {domErr}");
+        }
+
+        foreach (var dc in DomainControllersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!EndpointValidator.TryValidateFqdn(dc, out var dcErr))
+            {
+                errors.Add($"Domain Controller '{dc}': {dcErr}");
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(CucmEndpointFqdn) && !EndpointValidator.TryValidateFqdn(CucmEndpointFqdn, out var cucmErr))
+        {
+            errors.Add($"CUCM Endpoint FQDN: {cucmErr}");
+        }
+
+        return errors;
+    }
+
     private async Task TestDcConnectionAsync()
     {
         var dc = DomainControllersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+        if (!EndpointValidator.TryValidateFqdn(dc, out var dcErr))
+        {
+            ConnectionTestStatus = dcErr;
+            _console.AppendEntry("FAIL", 2050, "TestDcConnection", dc ?? string.Empty, dcErr);
+            return;
+        }
+
         var res = await _adBrowserService.TestDomainControllerConnectionAsync(dc);
         ConnectionTestStatus = res.Summary;
         _console.AppendEntry(res.Success ? "OK" : "FAIL", res.Success ? 1001 : 2050, "TestDcConnection", dc, res.Summary);
@@ -843,6 +888,13 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private async Task TestCucmConnectionAsync()
     {
+        if (!EndpointValidator.TryValidateFqdn(CucmEndpointFqdn, out var cucmErr))
+        {
+            ConnectionTestStatus = cucmErr;
+            _console.AppendEntry("FAIL", 4099, "TestCucmConnection", CucmEndpointFqdn, cucmErr);
+            return;
+        }
+
         var res = await _adBrowserService.TestCucmConnectionAsync(CucmEndpointFqdn, CucmSecretFilePath);
         ConnectionTestStatus = res.Summary;
         _console.AppendEntry(res.Success ? "OK" : "FAIL", res.Success ? 1001 : 2050, "TestCucmConnection", CucmEndpointFqdn, res.Summary);

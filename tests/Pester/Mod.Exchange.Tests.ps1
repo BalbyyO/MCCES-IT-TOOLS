@@ -132,4 +132,17 @@ Describe 'Mod.Exchange' {
         $results[0].TechnicalError | Should -Match 'Exchange server error XYZ'
         Should -Invoke -ModuleName Mod.Exchange Remove-PSSession -Times 1 -Exactly
     }
+
+    It 'rejects loopback, metadata IP literals, and non-trusted Exchange endpoints (Event 3099)' {
+        foreach ($badHost in @('169.254.169.254', 'localhost', '127.0.0.1')) {
+            $badConfig = $script:Config | Select-Object *
+            $badConfig.Environment = [PSCustomObject]@{
+                ExchangeEndpointFqdn = $badHost
+                RequireValidTlsCert  = $true
+            }
+            $res = Test-PluginPreFlight -Context $script:Context -Items @([PSCustomObject]@{ UserPrincipalName = '1234567890117274@mil'; SamAccountName = 'jane.doe' }) -Config $badConfig
+            $res[0].Success | Should -BeFalse
+            $res[0].EventId | Should -Be 3099
+        }
+    }
 }

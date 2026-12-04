@@ -805,11 +805,11 @@ internal static class Program
 
     private static IReadOnlyList<PluginManifest> BuildDemoPlugins() =>
     [
-        new PluginManifest { Id = "Mod.ADUsers", Name = "Mod.ADUsers", Version = "1.0.0", ModulePath = @"plugins\Mod.ADUsers\Mod.ADUsers.psm1" },
-        new PluginManifest { Id = "Mod.ADComputers", Name = "Mod.ADComputers", Version = "1.0.0", ModulePath = @"plugins\Mod.ADComputers\Mod.ADComputers.psm1" },
-        new PluginManifest { Id = "Mod.ADRecovery", Name = "Mod.ADRecovery", Version = "1.0.0", ModulePath = @"plugins\Mod.ADRecovery\Mod.ADRecovery.psm1" },
-        new PluginManifest { Id = "Mod.Exchange", Name = "Mod.Exchange", Version = "1.0.0", ModulePath = @"plugins\Mod.Exchange\Mod.Exchange.psm1" },
-        new PluginManifest { Id = "Mod.CiscoCUCM", Name = "Mod.CiscoCUCM", Version = "1.0.0", ModulePath = @"plugins\Mod.CiscoCUCM\Mod.CiscoCUCM.psm1" }
+        new PluginManifest { Id = "Mod.ADUsers", Name = "Mod.ADUsers", Version = "1.0.1", ModulePath = @"plugins\Mod.ADUsers\Mod.ADUsers.psm1" },
+        new PluginManifest { Id = "Mod.ADComputers", Name = "Mod.ADComputers", Version = "1.0.1", ModulePath = @"plugins\Mod.ADComputers\Mod.ADComputers.psm1" },
+        new PluginManifest { Id = "Mod.ADRecovery", Name = "Mod.ADRecovery", Version = "1.0.1", ModulePath = @"plugins\Mod.ADRecovery\Mod.ADRecovery.psm1" },
+        new PluginManifest { Id = "Mod.Exchange", Name = "Mod.Exchange", Version = "1.0.1", ModulePath = @"plugins\Mod.Exchange\Mod.Exchange.psm1" },
+        new PluginManifest { Id = "Mod.CiscoCUCM", Name = "Mod.CiscoCUCM", Version = "1.0.1", ModulePath = @"plugins\Mod.CiscoCUCM\Mod.CiscoCUCM.psm1" }
     ];
 
     private sealed class DemoUserSessionContext(string operatorUpn, string operatorSam, int rdpSessionId, string machineName, string[] groups) : IUserSessionContext

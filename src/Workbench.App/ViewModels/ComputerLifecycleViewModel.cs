@@ -6,6 +6,7 @@ using Workbench.App.Mvvm;
 using Workbench.App.Services;
 using Workbench.Contracts.Config;
 using Workbench.Contracts.Models;
+using Workbench.Core.Import;
 using Workbench.Core.Validation;
 
 namespace Workbench.App.ViewModels;
@@ -264,12 +265,17 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
         try
         {
             _spreadsheetItems.Clear();
+            RosterImporter.ValidateInputFileSafety(filePath);
             var ext = Path.GetExtension(filePath).ToLowerInvariant();
             if (ext == ".xlsx")
             {
                 using var wb = new XLWorkbook(filePath);
                 var ws = wb.Worksheets.FirstOrDefault() ?? throw new InvalidDataException("Workbook has no worksheets.");
                 var range = ws.RangeUsed() ?? throw new InvalidDataException("Worksheet is empty.");
+                if (range.LastRow().RowNumber() - range.FirstRow().RowNumber() > RosterImporter.MaxImportRows)
+                {
+                    throw new InvalidDataException($"Workstation sheet exceeds maximum supported row limit ({RosterImporter.MaxImportRows}).");
+                }
                 var rows = new List<List<string>>();
                 for (var r = range.FirstRow().RowNumber(); r <= range.LastRow().RowNumber(); r++)
                 {
@@ -514,6 +520,11 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
 
         for (var i = 1; i < rows.Count; i++)
         {
+            if (i > RosterImporter.MaxImportRows)
+            {
+                throw new InvalidDataException($"Workstation sheet exceeds maximum supported row limit ({RosterImporter.MaxImportRows}).");
+            }
+
             var row = rows[i];
             if (row.All(string.IsNullOrWhiteSpace))
             {
@@ -523,6 +534,12 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
             var section = sectionIdx >= 0 && sectionIdx < row.Count ? row[sectionIdx] : (SelectedRoom?.SectionPrefix ?? SectionPrefix);
             var serial = serialIdx >= 0 && serialIdx < row.Count ? row[serialIdx] : string.Empty;
             var explicitName = nameIdx >= 0 && nameIdx < row.Count ? row[nameIdx] : string.Empty;
+
+            if (HasUnsafeFormulaStart(section) || HasUnsafeFormulaStart(serial) || HasUnsafeFormulaStart(explicitName))
+            {
+                _spreadsheetItems.Add((section, serial, null, "Blocked potentially unsafe spreadsheet formula prefix (=, +, @)."));
+                continue;
+            }
 
             if (!string.IsNullOrWhiteSpace(explicitName))
             {
@@ -540,6 +557,17 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
                 _spreadsheetItems.Add((section, serial, null, ex.Message));
             }
         }
+    }
+
+    private static bool HasUnsafeFormulaStart(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var ch = value.TrimStart()[0];
+        return ch is '=' or '+' or '@';
     }
 
     private static int FindHeaderIndex(IReadOnlyList<string> headers, params string[] names)

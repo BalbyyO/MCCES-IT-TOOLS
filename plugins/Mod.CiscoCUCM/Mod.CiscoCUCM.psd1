@@ -1,6 +1,6 @@
 ﻿@{
     RootModule        = 'Mod.CiscoCUCM.psm1'
-    ModuleVersion     = '1.0.0'
+    ModuleVersion     = '1.0.1'
     GUID              = 'e2c85b9a-7b3f-4e06-c052-6d8b3f1e5005'
     Author            = 'MCCES-IT-TOOLS'
     CompanyName       = 'MCCES-IT-TOOLS'

@@ -15,7 +15,7 @@ function Get-PluginManifest {
     return @{
         Id                = 'Mod.CiscoCUCM'
         Name              = 'Cisco CUCM 15.0 AXL & Room Swap'
-        Version           = '1.0.0'
+        Version           = '1.0.1'
         Description       = 'Manages Cisco CUCM 15.0 Jabber CSF devices, DN pools, DirectAxlSwap/ExtensionMobility 8811 swaps, and offboarding over HTTPS port 8443.'
         Author            = 'MCCES-IT-TOOLS'
         Category          = 'UnifiedCommunications'
@@ -426,7 +426,7 @@ function Invoke-ExtensionMobilitySwap {
   </logout>
 </request>
 "@
-    $null = Invoke-RestMethod -Uri $emUri -Method Post -ContentType 'application/x-www-form-urlencoded' -Body @{ xml = $logoutXml } -ErrorAction Stop
+    $null = Invoke-RestMethod -Uri $emUri -Method Post -ContentType 'application/x-www-form-urlencoded' -Body @{ xml = $logoutXml } -TimeoutSec 30 -ErrorAction Stop
 
     $loginXml = @"
 <request>
@@ -440,7 +440,7 @@ function Invoke-ExtensionMobilitySwap {
   </login>
 </request>
 "@
-    $null = Invoke-RestMethod -Uri $emUri -Method Post -ContentType 'application/x-www-form-urlencoded' -Body @{ xml = $loginXml } -ErrorAction Stop
+    $null = Invoke-RestMethod -Uri $emUri -Method Post -ContentType 'application/x-www-form-urlencoded' -Body @{ xml = $loginXml } -TimeoutSec 30 -ErrorAction Stop
 }
 
 function Invoke-TeardownUserPhoneItem {
@@ -537,6 +537,35 @@ function Find-NextFreeDirectoryNumber {
     throw [System.InvalidOperationException]::new("No free directory numbers remain in CUCM DN pool $StartDn..$EndDn.")
 }
 
+function ConvertFrom-SafeXmlString {
+    param([string]$XmlContent)
+
+    if ([string]::IsNullOrWhiteSpace($XmlContent)) { return $null }
+
+    $settings = [System.Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver = $null
+    $settings.MaxCharactersFromEntities = 1024
+    $settings.MaxCharactersInDocument = 10485760
+
+    $stringReader = [System.IO.StringReader]::new($XmlContent)
+    try {
+        $xmlReader = [System.Xml.XmlReader]::Create($stringReader, $settings)
+        try {
+            $doc = [System.Xml.XmlDocument]::new()
+            $doc.XmlResolver = $null
+            $doc.Load($xmlReader)
+            return $doc
+        }
+        finally {
+            $xmlReader.Dispose()
+        }
+    }
+    finally {
+        $stringReader.Dispose()
+    }
+}
+
 function Get-UsedDnPatternList {
     param([object]$Response)
 
@@ -556,12 +585,9 @@ function Get-UsedDnPatternList {
     }
 
     if ($Response -is [string] -and $Response -match '<') {
-        try {
-            $xmlDoc = [xml]$Response
+        $xmlDoc = ConvertFrom-SafeXmlString -XmlContent $Response
+        if ($null -ne $xmlDoc) {
             return Get-UsedDnPatternList -Response $xmlDoc
-        }
-        catch {
-            return $used
         }
     }
 
@@ -591,6 +617,7 @@ function Invoke-CucmAxlRequest {
         -Headers $headers `
         -ContentType 'text/xml; charset=utf-8' `
         -Body $SoapBody `
+        -TimeoutSec 30 `
         -ErrorAction Stop
 }
 
@@ -708,8 +735,8 @@ function Resolve-CucmEndpoint {
         }
     }
 
-    if ([string]::IsNullOrWhiteSpace($endpoint) -or $endpoint -notmatch '^[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?)+$') {
-        return @{ IsValid = $false; Message = "CucmEndpointFqdn '$endpoint' is missing or not a valid FQDN." }
+    if (-not (Test-SafeEndpointFqdn -Candidate $endpoint)) {
+        return @{ IsValid = $false; Message = "CucmEndpointFqdn '$endpoint' is missing, an IP/loopback literal, or not a valid trusted FQDN." }
     }
 
     return @{ IsValid = $true; EndpointFqdn = $endpoint; SecretFilePath = $secretPath }
@@ -861,6 +888,18 @@ function Resolve-InitiatorUpn {
     $upn = (Get-ObjectField -InputObject $Context -Names @('InitiatorUpn', 'OperatorSam')).Trim()
     if ([string]::IsNullOrWhiteSpace($upn)) { return 'unknown@mil' }
     return $upn
+}
+
+function Test-SafeEndpointFqdn {
+    param([string]$Candidate)
+
+    if ([string]::IsNullOrWhiteSpace($Candidate)) { return $false }
+    $trimmed = $Candidate.Trim()
+    if ($trimmed.Length -gt 253) { return $false }
+    if ($trimmed -match '[/\\:@?#\s]') { return $false }
+    if ([System.Net.IPAddress]::TryParse($trimmed, [ref]$null)) { return $false }
+    if ($trimmed -ieq 'localhost' -or $trimmed -like '*.localhost' -or $trimmed -like '*.local') { return $false }
+    return ($trimmed -match '^[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z][A-Za-z0-9\-]{1,62}$')
 }
 
 function Protect-XmlValue {

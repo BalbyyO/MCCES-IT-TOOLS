@@ -15,7 +15,7 @@ function Get-PluginManifest {
     return @{
         Id                = 'Mod.Exchange'
         Name              = 'Exchange SE Mailbox Lifecycle'
-        Version           = '1.0.0'
+        Version           = '1.0.1'
         Description       = 'Manages Exchange SE 15.2 mailboxes over Kerberos WinRM with strict TLS verification and DC pinning.'
         Author            = 'MCCES-IT-TOOLS'
         Category          = 'Messaging'
@@ -260,12 +260,23 @@ function Connect-ExchangeRemoteSession {
     )
 
     $uri = "https://$EndpointFqdn/PowerShell/"
-    $sessionOpt = if ($RequireValidTlsCert) {
-        New-PSSessionOption -SkipCACheck:$false -SkipCNCheck:$false -SkipRevocationCheck:$false
+    $optParams = @{
+        MaximumRedirection                = 0
+        NoCompression                     = $true
+        NoMachineProfile                  = $true
+        MaximumReceivedObjectSize         = 10485760
+        MaximumReceivedDataSizePerCommand = 52428800
+        MaxConnectionRetryCount           = 1
+        OpenTimeout                       = 30000
+        OperationTimeout                  = 60000
+        IdleTimeout                       = 120000
     }
-    else {
-        New-PSSessionOption
+    if ($RequireValidTlsCert) {
+        $optParams['SkipCACheck'] = $false
+        $optParams['SkipCNCheck'] = $false
+        $optParams['SkipRevocationCheck'] = $false
     }
+    $sessionOpt = New-PSSessionOption @optParams
 
     $session = New-PSSession `
         -ConfigurationName 'Microsoft.Exchange' `
@@ -322,10 +333,10 @@ function Resolve-ExchangeEndpoint {
         }
     }
 
-    if ([string]::IsNullOrWhiteSpace($endpoint) -or $endpoint -notmatch '^[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?)+$') {
+    if (-not (Test-SafeEndpointFqdn -Candidate $endpoint)) {
         return @{
             IsValid = $false
-            Message = "ExchangeEndpointFqdn '$endpoint' is missing or not a valid FQDN."
+            Message = "ExchangeEndpointFqdn '$endpoint' is missing, an IP/loopback literal, or not a valid trusted FQDN."
         }
     }
 
@@ -401,11 +412,23 @@ function Resolve-UserIdentity {
     }
 }
 
+function Test-SafeEndpointFqdn {
+    param([string]$Candidate)
+
+    if ([string]::IsNullOrWhiteSpace($Candidate)) { return $false }
+    $trimmed = $Candidate.Trim()
+    if ($trimmed.Length -gt 253) { return $false }
+    if ($trimmed -match '[/\\:@?#\s]') { return $false }
+    if ([System.Net.IPAddress]::TryParse($trimmed, [ref]$null)) { return $false }
+    if ($trimmed -ieq 'localhost' -or $trimmed -like '*.localhost' -or $trimmed -like '*.local') { return $false }
+    return ($trimmed -match '^[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z][A-Za-z0-9\-]{1,62}$')
+}
+
 function Get-ValidatedPinnedDc {
     param([object]$Context)
     $dc = (Get-ObjectField -InputObject $Context -Names @('PinnedDcFqdn')).Trim()
-    if ([string]::IsNullOrWhiteSpace($dc) -or $dc -notmatch '^[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?)+$') {
-        return @{ IsValid = $false; Value = $dc; Message = "Context.PinnedDcFqdn '$dc' is missing or invalid." }
+    if (-not (Test-SafeEndpointFqdn -Candidate $dc)) {
+        return @{ IsValid = $false; Value = $dc; Message = "Context.PinnedDcFqdn '$dc' is missing, an IP/loopback literal, or invalid." }
     }
     return @{ IsValid = $true; Value = $dc }
 }

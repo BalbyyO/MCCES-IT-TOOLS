@@ -8,6 +8,7 @@
 - **Authenticode Plugin Verification:** PowerShell plugins are verified against trusted Enterprise Code Signing thumbprints before loading (`Event ID 1010`).
 - **Strict TLS & Zero Trust Bypass:** Exchange Kerberos WinRM and CUCM 15.0 AXL SOAP enforce TLS certificate verification (`requireValidTlsCert = true`). Never bypass `ServerCertificateValidationCallback`.
 - **In-Memory Credential Handling Only:** CUCM AXL credentials are sealed with AD-group-bound DPAPI-NG (`Protect-CucmSecret.ps1`), decrypted transiently in memory, and excluded from logs alongside `[JsonIgnore] TransientSecrets` and recursive secret regex redaction.
+- **v1.0.1 Hardening Controls:** Prohibits XML DTD/XXE processing in CUCM AXL responses, blocks IP-literal/loopback/metadata SSRF endpoints across UI and plugins, enforces WinRM `MaximumRedirection = 0` and payload caps, blocks NTFS reparse-point/junction plugin modules with `ExecutionPolicy.AllSigned`, and guards CSV/XLSX imports against formula injection (`=`, `+`, `-`, `@`) and oversized files (`10 MB` / `5,000` rows). See the [CISA KEV & CVE Compliance Runbook](docs-site/docs/maintenance/cisa-kev-compliance.md).
 
 ## Reporting a Vulnerability
 

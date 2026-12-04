@@ -1,5 +1,6 @@
 # MCCES-IT-TOOLS
 
+[![Release](https://img.shields.io/badge/Release-v1.0.1-2563eb.svg)](CHANGELOG.md)
 [![Deploy Docs](https://github.com/BalbyyO/MCCES-IT-TOOLS/actions/workflows/deploy-docs.yml/badge.svg)](https://github.com/BalbyyO/MCCES-IT-TOOLS/actions/workflows/deploy-docs.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![.NET 10 LTS](https://img.shields.io/badge/.NET-10.0--windows-512BD4.svg)](MCCES-IT-TOOLS.sln)
@@ -7,7 +8,7 @@
 
 **MCCES-IT-TOOLS** is an air-gapped `.NET 10.0` (LTS) WPF + **PowerShell 7.6** (LTS) systems administration platform designed for **DISA STIG-hardened Windows Server 2022 Jump Boxes** supporting concurrent Smartcard-enforced RDP administrators across Active Directory, Exchange SE 15.2, and Cisco CUCM 15.0.
 
-**[Read the Full Documentation Portal](https://balbyyo.github.io/MCCES-IT-TOOLS/)** · **[Jump Box Deployment Guide](docs/DEPLOYMENT.md)** · **[Operator User Guide](docs-site/docs/user-guide/interface-tour.md)**
+**[Read the Full Documentation Portal](https://balbyyo.github.io/MCCES-IT-TOOLS/)** · **[Jump Box Deployment Guide](docs/DEPLOYMENT.md)** · **[Operator User Guide](docs-site/docs/user-guide/interface-tour.md)** · **[Changelog (v1.0.1)](CHANGELOG.md)** · **[CISA KEV Compliance](docs-site/docs/maintenance/cisa-kev-compliance.md)**
 
 ---
 

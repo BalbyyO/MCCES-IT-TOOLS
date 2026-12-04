@@ -1,6 +1,6 @@
 ﻿@{
     RootModule        = 'Mod.ADRecovery.psm1'
-    ModuleVersion     = '1.0.0'
+    ModuleVersion     = '1.0.1'
     GUID              = 'c0a63f7e-5f1d-4c84-ae30-4b6f1d9c3003'
     Author            = 'MCCES-IT-TOOLS'
     CompanyName       = 'MCCES-IT-TOOLS'

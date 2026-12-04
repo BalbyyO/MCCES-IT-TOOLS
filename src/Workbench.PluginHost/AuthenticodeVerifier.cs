@@ -58,6 +58,22 @@ public sealed class AuthenticodeVerifier : ISignatureVerifier
                 $"Plugin file '{fullPath}' does not exist.");
         }
 
+        var fileAttributes = File.GetAttributes(fullPath);
+        var moduleDir = Path.GetDirectoryName(fullPath);
+        var parentIsReparsePoint = !string.IsNullOrEmpty(moduleDir) &&
+                                   Directory.Exists(moduleDir) &&
+                                   (File.GetAttributes(moduleDir) & FileAttributes.ReparsePoint) != 0;
+        if ((fileAttributes & FileAttributes.ReparsePoint) != 0 || parentIsReparsePoint)
+        {
+            return new SignatureVerificationResult(
+                false,
+                fullPath,
+                "ReparsePointBlocked",
+                null,
+                null,
+                $"Plugin file or immediate module directory '{fullPath}' is an NTFS symlink or reparse point, which is prohibited.");
+        }
+
         var normalizedAllowlist = allowedThumbprints
             .Where(t => !string.IsNullOrWhiteSpace(t))
             .Select(NormalizeThumbprint)

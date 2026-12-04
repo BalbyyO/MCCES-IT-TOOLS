@@ -15,7 +15,7 @@ function Get-PluginManifest {
     return @{
         Id                = 'Mod.ADRecovery'
         Name              = 'AD Recovery & LAPS Operations'
-        Version           = '1.0.0'
+        Version           = '1.0.1'
         Description       = 'Provides ticket-gated Windows/Legacy LAPS lookup, LAPS force-expiration, and BitLocker recovery lookup with TransientSecrets isolation.'
         Author            = 'MCCES-IT-TOOLS'
         Category          = 'Recovery'
@@ -684,11 +684,23 @@ function Resolve-TargetComputerName {
     return (Get-ObjectField -InputObject $Item -Names @('ComputerName', 'Name', 'Target')).Trim().ToUpperInvariant()
 }
 
+function Test-SafeEndpointFqdn {
+    param([string]$Candidate)
+
+    if ([string]::IsNullOrWhiteSpace($Candidate)) { return $false }
+    $trimmed = $Candidate.Trim()
+    if ($trimmed.Length -gt 253) { return $false }
+    if ($trimmed -match '[/\\:@?#\s]') { return $false }
+    if ([System.Net.IPAddress]::TryParse($trimmed, [ref]$null)) { return $false }
+    if ($trimmed -ieq 'localhost' -or $trimmed -like '*.localhost' -or $trimmed -like '*.local') { return $false }
+    return ($trimmed -match '^[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z][A-Za-z0-9\-]{1,62}$')
+}
+
 function Get-ValidatedPinnedDc {
     param([object]$Context)
     $dc = (Get-ObjectField -InputObject $Context -Names @('PinnedDcFqdn')).Trim()
-    if ([string]::IsNullOrWhiteSpace($dc) -or $dc -notmatch '^[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?)+$') {
-        return @{ IsValid = $false; Value = $dc; Message = "Context.PinnedDcFqdn '$dc' is missing or invalid." }
+    if (-not (Test-SafeEndpointFqdn -Candidate $dc)) {
+        return @{ IsValid = $false; Value = $dc; Message = "Context.PinnedDcFqdn '$dc' is missing, an IP/loopback literal, or invalid." }
     }
     return @{ IsValid = $true; Value = $dc }
 }

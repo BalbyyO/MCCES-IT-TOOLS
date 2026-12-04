@@ -196,4 +196,25 @@ Describe 'Mod.CiscoCUCM' {
         $faultResults[0].TechnicalError | Should -Not -Match 'c3ZjLWl0d29ya2JlbmNoLWF4bDpUb3BTZWNyZXQhMTIz'
         $faultResults[0].TechnicalError | Should -Match '\[REDACTED\]'
     }
+
+    It 'blocks DTD/XXE payloads in XML parsing without entity expansion' {
+        $xxePayload = '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe "EXFILTRATED">]><return><row><dnorpattern>&xxe;</dnorpattern></row></return>'
+        InModuleScope Mod.CiscoCUCM -Parameters @{ Payload = $xxePayload } {
+            param($Payload)
+            { ConvertFrom-SafeXmlString -XmlContent $Payload } | Should -Throw '*DTD*'
+        }
+    }
+
+    It 'rejects loopback or IP-literal CUCM endpoints to block SSRF targets (Event 4099)' {
+        foreach ($badHost in @('127.0.0.1', 'localhost', '169.254.169.254')) {
+            $badConfig = $script:Config | Select-Object *
+            $badConfig.Environment = [PSCustomObject]@{
+                CucmEndpointFqdn = $badHost
+                CucmSecretFilePath = 'C:\ProgramData\MCCES-IT-TOOLS\Secrets\cucm-axl.dpapi'
+            }
+            $res = Test-PluginPreFlight -Context $script:Context -Items @([PSCustomObject]@{ SamAccountName = 'jane.doe' }) -Config $badConfig
+            $res[0].Success | Should -BeFalse
+            $res[0].EventId | Should -Be 4099
+        }
+    }
 }

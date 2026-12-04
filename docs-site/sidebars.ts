@@ -26,6 +26,7 @@ const sidebars: SidebarsConfig = {
         'maintenance/upgrades-and-signing',
         'maintenance/secret-and-config-lifecycle',
         'maintenance/aria-alerts-runbook',
+        'maintenance/cisa-kev-compliance',
         'maintenance/troubleshooting',
       ],
     },
