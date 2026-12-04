@@ -1,0 +1,39 @@
+# .NET build & publish outputs
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+publish/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.vscode/
+
+# Docusaurus dependencies & generated output
+docs-site/node_modules/
+docs-site/.docusaurus/
+docs-site/build/
+docs-site/.cache-loader/
+
+# Live runtime secrets, certificates, configs & audit logs (NEVER commit)
+*.dpapi
+*.pfx
+*.p12
+*.cer
+*.crt
+*.key
+*.jsonl
+*.sha256
+config/core-security.json
+config/operational-mappings.json
+config/Backups/
+
+# OS & temporary files
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.tmp
+*.bak

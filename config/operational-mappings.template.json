@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "1.0",
+  "namingRules": {
+    "upnDomain": "mil",
+    "activeReserveAffiliationCode": "117274",
+    "civilianAffiliationCode": "117272",
+    "maxSamAccountNameLength": 20,
+    "maxComputerNameLength": 15,
+    "workstationInfix": "-WKS-",
+    "serialSuffixLength": 4
+  },
+  "cucm": {
+    "roomSwapMode": "DirectAxlSwap",
+    "triggerLdapSyncOnProvision": false,
+    "dnPools": [
+      {
+        "poolName": "Instructor-Pool-A",
+        "startDn": 4100,
+        "endDn": 4199,
+        "routePartition": "PT_INTERNAL"
+      },
+      {
+        "poolName": "Student-Jabber-Pool",
+        "startDn": 5000,
+        "endDn": 5499,
+        "routePartition": "PT_INTERNAL"
+      }
+    ],
+    "instructors": [
+      {
+        "instructorId": "INST-01",
+        "displayName": "Miller SSgt Alex",
+        "upn": "1000000001117274@mil",
+        "extension": "4101",
+        "assignedRoomCode": "LAB101"
+      },
+      {
+        "instructorId": "INST-02",
+        "displayName": "Rivera GySgt Dana",
+        "upn": "1000000002117274@mil",
+        "extension": "4102",
+        "assignedRoomCode": "LAB102"
+      }
+    ]
+  },
+  "vaultRules": {
+    "clipboardClearSeconds": 30,
+    "requireReasonTicket": true
+  },
+  "courses": [
+    {
+      "courseCode": "CRSA",
+      "displayName": "Course A Placeholder",
+      "targetUserOuDn": "OU=Students,OU=CourseA,DC=corp,DC=example,DC=mil",
+      "defaultSecurityGroups": [
+        "SG-CourseA-Students"
+      ],
+      "homeDriveBaseUnc": "\\\\files01.corp.example.mil\\homes$\\CourseA",
+      "exchangeDistributionGroup": "DL-CourseA-Students",
+      "defaultAccountExpirationDays": 90
+    }
+  ],
+  "rooms": [
+    {
+      "roomCode": "LAB101",
+      "building": "BLDG-100",
+      "sectionPrefix": "LAB101",
+      "targetComputerOuDn": "OU=Workstations,OU=Lab101,DC=corp,DC=example,DC=mil",
+      "vlanName": "VLAN-LAB101",
+      "seatCapacity": 30,
+      "instructorPhoneMac": "SEP001122334455",
+      "currentInstructorName": "Miller SSgt Alex"
+    },
+    {
+      "roomCode": "LAB102",
+      "building": "BLDG-100",
+      "sectionPrefix": "LAB102",
+      "targetComputerOuDn": "OU=Workstations,OU=Lab102,DC=corp,DC=example,DC=mil",
+      "vlanName": "VLAN-LAB102",
+      "seatCapacity": 30,
+      "instructorPhoneMac": "SEP001122334466",
+      "currentInstructorName": "Rivera GySgt Dana"
+    }
+  ]
+}

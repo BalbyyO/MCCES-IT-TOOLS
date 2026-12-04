@@ -1,0 +1,186 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.mccesittools.aria.contentpack",
+  "name": "MCCES-IT-TOOLS - Security & Anomaly Content Pack",
+  "namespace": "MCCESITTools",
+  "version": "1.0.0",
+  "author": "MCCES-IT-TOOLS",
+  "description": "VMware Aria Operations for Logs Content Pack for MCCES-IT-TOOLS JSONL audit logs (STIG security alerts, spike detection, failure heatmap, and correlation_id forensic table).",
+  "importInstructions": [
+    "1. Open VMware Aria Operations for Logs -> Content Packs -> Import Content Pack.",
+    "2. Upload aria/MCCES-IT-TOOLS-ContentPack.json and import as a User Content Pack (or Admin Content Pack).",
+    "3. Configure notification endpoints (SMTP/Webhook/SIEM) on each imported Alert under Interactive Analytics -> Manage Alerts.",
+    "4. Open the 'MCCES-IT-TOOLS - Security & Forensic Overview' dashboard to view real-time Failure Heatmaps and correlation_id Forensic Audit Tables."
+  ],
+  "extractedFields": [
+    { "name": "event_id", "type": "INTEGER", "jsonPath": "$.event_id" },
+    { "name": "severity", "type": "STRING", "jsonPath": "$.severity" },
+    { "name": "category", "type": "STRING", "jsonPath": "$.category" },
+    { "name": "operator_sam", "type": "STRING", "jsonPath": "$.operator_sam" },
+    { "name": "initiator_upn", "type": "STRING", "jsonPath": "$.details.initiator_upn" },
+    { "name": "session_id", "type": "INTEGER", "jsonPath": "$.session_id" },
+    { "name": "correlation_id", "type": "STRING", "jsonPath": "$.correlation_id" },
+    { "name": "plugin_id", "type": "STRING", "jsonPath": "$.plugin_id" },
+    { "name": "action_name", "type": "STRING", "jsonPath": "$.action_name" },
+    { "name": "target", "type": "STRING", "jsonPath": "$.target" },
+    { "name": "outcome", "type": "STRING", "jsonPath": "$.outcome" },
+    { "name": "result", "type": "STRING", "jsonPath": "$.details.result" },
+    { "name": "is_after_hours", "type": "BOOLEAN", "jsonPath": "$.is_after_hours" }
+  ],
+  "alerts": [
+    {
+      "id": "alert-unsigned-tampered-plugin",
+      "name": "MCCES-IT-TOOLS CRITICAL: Unsigned or Tampered PowerShell Plugin Blocked",
+      "description": "Immediate alert whenever Authenticode verification blocks a plugin script (event_id = 1010).",
+      "alertType": "IMMEDIATE",
+      "severity": "CRITICAL",
+      "enabled": true,
+      "query": {
+        "constraints": [
+          { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+          { "field": "event_id", "operator": "EQUALS", "value": 1010 }
+        ]
+      },
+      "recommendation": "Inspect the Jump Box plugins directory immediately for unauthorized script changes and verify Enterprise Code Signing thumbprints."
+    },
+    {
+      "id": "alert-core-security-config-change",
+      "name": "MCCES-IT-TOOLS SECURITY: Core Security Config Modified or Out-of-Band Edit Detected",
+      "description": "Immediate alert when core-security.json is saved (1035) or an out-of-band SHA-256 hash mismatch occurs (1036).",
+      "alertType": "IMMEDIATE",
+      "severity": "CRITICAL",
+      "enabled": true,
+      "query": {
+        "logicalOperator": "AND",
+        "constraints": [
+          { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+          {
+            "logicalOperator": "OR",
+            "constraints": [
+              { "field": "event_id", "operator": "EQUALS", "value": 1035 },
+              { "field": "event_id", "operator": "EQUALS", "value": 1036 }
+            ]
+          }
+        ]
+      },
+      "recommendation": "Verify authorized Lead Admin change control for event 1035; investigate event 1036 immediately as potential tampering or unapproved Notepad edit."
+    },
+    {
+      "id": "alert-after-hours-activity",
+      "name": "MCCES-IT-TOOLS SECURITY: After-Hours Workbench Activity",
+      "description": "Immediate alert when any audited action occurs outside configured local business hours (is_after_hours = true).",
+      "alertType": "IMMEDIATE",
+      "severity": "WARNING",
+      "enabled": true,
+      "query": {
+        "constraints": [
+          { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+          { "field": "is_after_hours", "operator": "EQUALS", "value": true }
+        ]
+      },
+      "recommendation": "Correlate operator_sam, session_id, and reason_ticket against approved after-hours maintenance windows."
+    },
+    {
+      "id": "alert-bitlocker-subtree-purge-spike",
+      "name": "MCCES-IT-TOOLS ANOMALY: BitLocker Subtree Purge Spike (> 15 in 10m)",
+      "description": "Threshold alert when recursive AD computer/BitLocker purges (event_id = 2015) exceed 15 within 10 minutes.",
+      "alertType": "THRESHOLD",
+      "severity": "HIGH",
+      "enabled": true,
+      "threshold": {
+        "operator": "GREATER_THAN",
+        "count": 15,
+        "windowMinutes": 10
+      },
+      "query": {
+        "constraints": [
+          { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+          { "field": "event_id", "operator": "EQUALS", "value": 2015 }
+        ]
+      },
+      "recommendation": "Verify if a legitimate classroom OS re-image/rebuild is underway; otherwise halt Jump Box session immediately."
+    },
+    {
+      "id": "alert-vault-secret-retrieval-spike",
+      "name": "MCCES-IT-TOOLS ANOMALY: LAPS/BitLocker Secret Retrieval Spike (> 5 in 10m per initiator_upn)",
+      "description": "Threshold alert when LAPS (2050) or BitLocker (2055) lookups exceed 5 within 10 minutes for a single initiator_upn.",
+      "alertType": "THRESHOLD",
+      "severity": "CRITICAL",
+      "enabled": true,
+      "threshold": {
+        "operator": "GREATER_THAN",
+        "count": 5,
+        "windowMinutes": 10,
+        "groupBy": [ "initiator_upn", "operator_sam" ]
+      },
+      "query": {
+        "logicalOperator": "AND",
+        "constraints": [
+          { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+          {
+            "logicalOperator": "OR",
+            "constraints": [
+              { "field": "event_id", "operator": "EQUALS", "value": 2050 },
+              { "field": "event_id", "operator": "EQUALS", "value": 2055 }
+            ]
+          }
+        ]
+      },
+      "recommendation": "Audit initiator_upn and reason_ticket entries immediately to verify legitimate break-fix recovery operations."
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "dashboard-mcces-it-tools-security-forensics",
+      "name": "MCCES-IT-TOOLS - Security & Forensic Overview",
+      "widgets": [
+        {
+          "id": "widget-failure-heatmap",
+          "title": "Action Failure Heatmap (result = \"FAILED\" / outcome = \"failure\")",
+          "chartType": "HEATMAP",
+          "groupBy": [ "plugin_id", "action_name" ],
+          "timeBucket": "5m",
+          "query": {
+            "logicalOperator": "AND",
+            "constraints": [
+              { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+              {
+                "logicalOperator": "OR",
+                "constraints": [
+                  { "field": "result", "operator": "EQUALS", "value": "FAILED" },
+                  { "field": "outcome", "operator": "EQUALS", "value": "failure" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "widget-forensic-correlation-table",
+          "title": "correlation_id Forensic Audit Table",
+          "chartType": "TABLE",
+          "columns": [
+            "timestamp_utc",
+            "correlation_id",
+            "event_id",
+            "severity",
+            "operator_sam",
+            "session_id",
+            "plugin_id",
+            "action_name",
+            "target",
+            "outcome",
+            "is_after_hours",
+            "message"
+          ],
+          "sortBy": "timestamp_utc",
+          "sortDirection": "DESC",
+          "query": {
+            "constraints": [
+              { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+<UserControl x:Class="Workbench.App.Views.ComputerLifecycleView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Mode Selector & Room Header -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource BgSurfaceBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12"
+                Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,20,0">
+                    <RadioButton Content="Spreadsheet Upload" IsChecked="{Binding IsSpreadsheetMode}" Margin="0,0,12,0" />
+                    <RadioButton Content="Quick Serial Paste / Barcode" IsChecked="{Binding IsQuickSerialMode}" Margin="0,0,12,0" />
+                    <RadioButton Content="Rebuild Existing Room" IsChecked="{Binding IsRebuildRoomMode}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                    <TextBlock Text="Room #" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding Rooms}"
+                              SelectedItem="{Binding SelectedRoom}"
+                              DisplayMemberPath="RoomCode" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Margin="0,0,10,0">
+                    <TextBlock Text="Section Prefix" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding SectionPrefix, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="3">
+                    <TextBlock Text="Class #" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding ClassId, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Mode-Specific Input Panel -->
+        <Grid Grid.Row="1" Margin="0,0,0,10">
+            <!-- Spreadsheet Mode -->
+            <Border Background="{DynamicResource BgCardBrush}"
+                    BorderBrush="{DynamicResource AccentBrush}"
+                    BorderThickness="1.5"
+                    CornerRadius="6"
+                    Padding="14"
+                    AllowDrop="True"
+                    DragOver="OnSheetDragOver"
+                    Drop="OnSheetDrop"
+                    Visibility="{Binding IsSpreadsheetMode, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="Drop .xlsx or .csv Workstation Sheet Here" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding SpreadsheetSourceSummary}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" />
+                    <Button Content="Browse Spreadsheet..." Command="{Binding BrowseSpreadsheetCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
+
+            <!-- Quick Serial Paste Mode -->
+            <Grid Visibility="{Binding IsQuickSerialMode, Converter={StaticResource BoolToVisibility}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1*" />
+                    <ColumnDefinition Width="1.2*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                    <TextBlock Text="Paste Full Serial Numbers (1 per line)" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding RawSerialPasteText, UpdateSourceTrigger=PropertyChanged}"
+                             AcceptsReturn="True"
+                             Height="110"
+                             VerticalScrollBarVisibility="Auto"
+                             FontFamily="Consolas" />
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="Live XXXX-WKS-BBBB Preview" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <DataGrid ItemsSource="{Binding QuickSerialPreviews}" Height="110" IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Raw Serial" Binding="{Binding RawSerial}" Width="160" />
+                            <DataGridTextColumn Header="Computer Name" Binding="{Binding FormattedComputerName}" Width="150" />
+                            <DataGridTextColumn Header="Validation" Binding="{Binding ErrorMessage}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Grid>
+
+            <!-- Rebuild Room Mode -->
+            <Border Background="{DynamicResource BgCardBrush}"
+                    BorderBrush="{DynamicResource WarnBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="12"
+                    Visibility="{Binding IsRebuildRoomMode, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Rebuild Existing Room mode queries the selected Room OU via Pre-Flight Dry-Run, detects existing workstation objects and child msFVE-RecoveryInformation BitLocker subtrees, and recursively purges before recreation."
+                           TextWrapping="Wrap" />
+            </Border>
+        </Grid>
+
+        <!-- Pre-Flight Results Grid -->
+        <DataGrid Grid.Row="2" ItemsSource="{Binding PreviewRows}" IsReadOnly="True">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="Status" Width="90">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Status}"
+                                       Foreground="{Binding Status, Converter={StaticResource StatusToBrush}}"
+                                       FontWeight="Bold" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Computer Name" Binding="{Binding ComputerName}" Width="160" />
+                <DataGridTextColumn Header="BitLocker Children" Binding="{Binding BitLockerChildCount}" Width="130" />
+                <DataGridTextColumn Header="Target OU" Binding="{Binding TargetOu}" Width="280" />
+                <DataGridTextColumn Header="Pre-Flight Notice / Warning" Binding="{Binding WarningMessage}" Width="*" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Action Bar -->
+        <DockPanel Grid.Row="3" Margin="0,10,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Pre-Flight Dry-Run"
+                        Command="{Binding RunDryRunCommand}"
+                        Margin="0,0,10,0" />
+                <Button Content="Execute Computer Lifecycle"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Command="{Binding ExecuteCommand}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="{Binding TotalBitLockerObjectsToPurge, StringFormat='BitLocker Child Objects to Purge: {0}'}"
+                           Foreground="{DynamicResource WarnBrush}"
+                           FontWeight="SemiBold"
+                           Margin="0,0,16,0" />
+                <TextBlock Text="{Binding BlockingErrorCount, StringFormat='Blocking Errors: {0}'}" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</UserControl>

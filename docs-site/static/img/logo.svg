@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="MCCES-IT-TOOLS Logo">
+  <defs>
+    <linearGradient id="wbShieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2f81f7" />
+      <stop offset="100%" stop-color="#1d4ed8" />
+    </linearGradient>
+  </defs>
+  <path d="M32 4 L54 12 V30 C54 44.5 44.6 55.6 32 60 C19.4 55.6 10 44.5 10 30 V12 L32 4 Z"
+        fill="url(#wbShieldGrad)" stroke="#93c5fd" stroke-width="2.5" />
+  <rect x="20" y="21" width="24" height="17" rx="2.5" fill="#0d1117" stroke="#e6edf3" stroke-width="2" />
+  <path d="M24 27 L28.5 30 L24 33" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+  <line x1="31" y1="33" x2="39" y2="33" stroke="#60a5fa" stroke-width="2.2" stroke-linecap="round" />
+  <line x1="27" y1="43" x2="37" y2="43" stroke="#e6edf3" stroke-width="2.5" stroke-linecap="round" />
+</svg>

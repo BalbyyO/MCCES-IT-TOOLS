@@ -1,0 +1,28 @@
+name: Feature Request
+description: Propose a new workflow, plugin capability, or STIG improvement for MCCES-IT-TOOLS
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Operational problem or workflow gap
+      placeholder: Describe the Jump Box task or manual admin pain point this should automate.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed behavior & Pre-Flight / Audit expectations
+      placeholder: Describe UI controls, Pre-Flight checks, Event IDs, and RBAC tier (Lead Admin vs. Operator).
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Air-Gap & STIG Alignment
+      options:
+        - label: Works completely offline with no internet dependencies
+          required: true
+        - label: Enforces Smartcard/Kerberos or DPAPI-NG secrets (no plaintext credentials)
+          required: true

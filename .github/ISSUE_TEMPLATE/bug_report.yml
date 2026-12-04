@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report a bug in the MCCES-IT-TOOLS WPF console, PowerShell plugins, or documentation portal
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Please sanitize all internal FQDNs, IP addresses, EDIPI values, passwords, and BitLocker keys before submitting.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - WPF App (MainWindow / Tabs / ViewModels)
+        - Workbench.Core (ConfigManager / AuditLogger / IdentityFormatter)
+        - Workbench.PluginHost (Authenticode / PowerShell Runner)
+        - PowerShell Plugin (Mod.ADUsers / Mod.ADComputers / Mod.ADRecovery / Mod.Exchange / Mod.CiscoCUCM)
+        - Aria Operations for Logs Pack
+        - Documentation Site (docs-site)
+    validations:
+      required: true
+  - type: input
+    id: event_id
+    attributes:
+      label: Event ID / CorrelationId (if applicable)
+      placeholder: "e.g., Event ID 2050 or 3099 (omit sensitive target values)"
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      placeholder: What happened vs. what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Tab ...
+        2. Run Pre-Flight Dry-Run ...
+        3. Observe console error ...
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        - OS: Windows Server 2022
+        - .NET Desktop Runtime: 10.0.x
+        - PowerShell: 7.6.x

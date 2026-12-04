@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Disclosure
+    url: https://github.com/BalbyyO/MCCES-IT-TOOLS/security/advisories/new
+    about: Privately report security findings or credential exposure risks via GitHub Security Advisories.
+  - name: Operator & Administrator Documentation
+    url: https://balbyyo.github.io/MCCES-IT-TOOLS/
+    about: Browse setup runbooks, annotated screenshots, and Event ID references first.

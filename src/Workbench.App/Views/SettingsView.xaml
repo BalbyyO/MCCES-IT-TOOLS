@@ -1,0 +1,286 @@
+<UserControl x:Class="Workbench.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="14">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <Grid Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Concurrency Conflict Reload Banner -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource BannerBgBrush}"
+                    BorderBrush="{DynamicResource WarnBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="10"
+                    Margin="0,0,0,8"
+                    Visibility="{Binding HasConcurrencyConflict, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right"
+                            Content="Reload From Disk"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Command="{Binding ReloadFromDiskCommand}" />
+                    <TextBlock Text="{Binding ConcurrencyConflictMessage}"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap" />
+                </DockPanel>
+            </Border>
+
+            <!-- Pre-Save Validation Gate Errors -->
+            <Border Grid.Row="1"
+                    Background="{DynamicResource BgCardBrush}"
+                    BorderBrush="{DynamicResource FailBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="10"
+                    Margin="0,0,0,8"
+                    Visibility="{Binding HasValidationErrors, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="Pre-Save Validation Errors (Save Blocked):"
+                               Foreground="{DynamicResource FailBrush}"
+                               FontWeight="Bold"
+                               Margin="0,0,0,4" />
+                    <ItemsControl ItemsSource="{Binding ValidationErrors}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding StringFormat='• {0}'}" Foreground="{DynamicResource FailBrush}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- 5 Settings Sub-Tabs -->
+            <TabControl Grid.Row="2">
+                <!-- Sub-tab 1: Courses & OUs -->
+                <TabItem Header="Courses &amp; OUs">
+                    <Grid Margin="10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <DataGrid Grid.Row="0" ItemsSource="{Binding Courses}" SelectedItem="{Binding SelectedCourse}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Course Code" Binding="{Binding CourseCode, UpdateSourceTrigger=PropertyChanged}" Width="110" />
+                                <DataGridTextColumn Header="Display Name" Binding="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" Width="180" />
+                                <DataGridTextColumn Header="Target User OU DN" Binding="{Binding TargetUserOuDn, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                <DataGridTextColumn Header="Security Groups (CSV)" Binding="{Binding DefaultSecurityGroupsCsv, UpdateSourceTrigger=PropertyChanged}" Width="220" />
+                                <DataGridTextColumn Header="Exp Days" Binding="{Binding DefaultAccountExpirationDays, UpdateSourceTrigger=PropertyChanged}" Width="80" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="Add Course" Command="{Binding AddCourseCommand}" Margin="0,0,8,0" />
+                            <Button Content="Remove Selected" Command="{Binding RemoveCourseCommand}" Margin="0,0,16,0" />
+                            <Button Content="Browse OU..." Command="{Binding BrowseCourseOuCommand}" Margin="0,0,8,0" />
+                            <Button Content="Browse Group..." Command="{Binding BrowseCourseGroupCommand}" />
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
+
+                <!-- Sub-tab 2: Rooms & 8811 Hardware -->
+                <TabItem Header="Rooms &amp; 8811 Hardware">
+                    <Grid Margin="10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <DataGrid Grid.Row="0" ItemsSource="{Binding Rooms}" SelectedItem="{Binding SelectedRoom}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Room Code" Binding="{Binding RoomCode, UpdateSourceTrigger=PropertyChanged}" Width="100" />
+                                <DataGridTextColumn Header="Section Prefix" Binding="{Binding SectionPrefix, UpdateSourceTrigger=PropertyChanged}" Width="110" />
+                                <DataGridTextColumn Header="Target Computer OU DN" Binding="{Binding TargetComputerOuDn, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                <DataGridTextColumn Header="8811 Phone MAC (SEP...)" Binding="{Binding InstructorPhoneMac, UpdateSourceTrigger=PropertyChanged}" Width="165" />
+                                <DataGridTextColumn Header="VLAN" Binding="{Binding VlanName, UpdateSourceTrigger=PropertyChanged}" Width="110" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="Add Room" Command="{Binding AddRoomCommand}" Margin="0,0,8,0" />
+                            <Button Content="Remove Selected" Command="{Binding RemoveRoomCommand}" Margin="0,0,16,0" />
+                            <Button Content="Browse Computer OU..." Command="{Binding BrowseRoomOuCommand}" />
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
+
+                <!-- Sub-tab 3: CUCM & DN Pools -->
+                <TabItem Header="CUCM &amp; DN Pools">
+                    <Grid Margin="10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="8811 Room Swap Mode:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <ComboBox ItemsSource="{Binding AvailableSwapModes}" SelectedItem="{Binding CucmRoomSwapMode}" Width="200" />
+                        </StackPanel>
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding DnPools}" SelectedItem="{Binding SelectedDnPool}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Pool Name" Binding="{Binding PoolName, UpdateSourceTrigger=PropertyChanged}" Width="200" />
+                                <DataGridTextColumn Header="Start DN" Binding="{Binding StartDn, UpdateSourceTrigger=PropertyChanged}" Width="110" />
+                                <DataGridTextColumn Header="End DN" Binding="{Binding EndDn, UpdateSourceTrigger=PropertyChanged}" Width="110" />
+                                <DataGridTextColumn Header="Route Partition" Binding="{Binding RoutePartition, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="Add DN Pool" Command="{Binding AddDnPoolCommand}" Margin="0,0,8,0" />
+                            <Button Content="Remove Selected" Command="{Binding RemoveDnPoolCommand}" />
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
+
+                <!-- Sub-tab 4: Naming & Vault Rules + Live Preview Card -->
+                <TabItem Header="Naming &amp; Vault Rules">
+                    <Grid Margin="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                            <TextBlock Text="UPN Domain" FontWeight="SemiBold" Margin="0,0,0,2" />
+                            <TextBox Text="{Binding UpnDomain, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
+
+                            <TextBlock Text="Active/Reserve Affiliation Code" FontWeight="SemiBold" Margin="0,0,0,2" />
+                            <TextBox Text="{Binding ActiveReserveAffiliationCode, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
+
+                            <TextBlock Text="Civilian Affiliation Code" FontWeight="SemiBold" Margin="0,0,0,2" />
+                            <TextBox Text="{Binding CivilianAffiliationCode, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
+
+                            <TextBlock Text="Workstation Infix &amp; Max Computer Name Length" FontWeight="SemiBold" Margin="0,0,0,2" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBox Text="{Binding WorkstationInfix, UpdateSourceTrigger=PropertyChanged}" Width="110" Margin="0,0,8,0" />
+                                <TextBox Text="{Binding MaxComputerNameLength, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,8,0" />
+                                <TextBox Text="{Binding MaxSamAccountNameLength, UpdateSourceTrigger=PropertyChanged}" Width="60" ToolTip="Max sAMAccountName Length" />
+                            </StackPanel>
+
+                            <TextBlock Text="Vault Clipboard Auto-Clear Seconds" FontWeight="SemiBold" Margin="0,0,0,2" />
+                            <TextBox Text="{Binding VaultClipboardClearSeconds, UpdateSourceTrigger=PropertyChanged}" Width="90" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                            <CheckBox Content="Require Reason / Ticket for Vault Access" IsChecked="{Binding VaultRequireReasonTicket}" />
+                        </StackPanel>
+
+                        <!-- Live Sample Preview Card -->
+                        <Border Grid.Column="1"
+                                Background="{DynamicResource BgCardBrush}"
+                                BorderBrush="{DynamicResource AccentBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="14"
+                                VerticalAlignment="Top">
+                            <StackPanel>
+                                <TextBlock Text="Live Naming Rule Preview" FontSize="15" FontWeight="Bold" Margin="0,0,0,10" />
+                                <TextBlock Text="{Binding SampleActiveUpn, StringFormat='Active/Reserve UPN: {0}'}" FontFamily="Consolas" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding SampleCivilianUpn, StringFormat='Civilian UPN:       {0}'}" FontFamily="Consolas" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding SampleSamAccountName, StringFormat='sAMAccountName:     {0}'}" FontFamily="Consolas" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding SampleDisplayName, StringFormat='DisplayName:        {0}'}" FontFamily="Consolas" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding SampleComputerName, StringFormat='Computer Name:      {0}'}" FontFamily="Consolas" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- Sub-tab 5: Core Security (Lead Admin Lock) -->
+                <TabItem Header="Core Security">
+                    <ScrollViewer Margin="10" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border Background="{DynamicResource BgCardBrush}"
+                                    BorderBrush="{DynamicResource WarnBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="8"
+                                    Margin="0,0,0,10"
+                                    Visibility="{Binding IsCoreSecurityReadOnly, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="READ-ONLY: Core Security settings may only be modified by members of LeadAdminGroupName."
+                                           Foreground="{DynamicResource WarnBrush}"
+                                           FontWeight="SemiBold" />
+                            </Border>
+
+                            <Grid IsEnabled="{Binding IsLeadAdmin}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                    <TextBlock Text="Domain FQDN" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding DomainFqdn, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+                                    <TextBlock Text="Domain Controllers (CSV)" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding DomainControllersCsv, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+                                    <TextBlock Text="Allowed Code Signing Thumbprints (CSV)" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding AllowedThumbprintsCsv, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+                                    <CheckBox Content="Require Authenticode for PowerShell Plugins" IsChecked="{Binding RequireAuthenticodeForPlugins}" Margin="0,0,0,8" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="CUCM Endpoint FQDN" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding CucmEndpointFqdn, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+                                    <TextBlock Text="CUCM Secret File Path (DPAPI)" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding CucmSecretFilePath, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+                                    <TextBlock Text="LeadAdminGroupName" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding LeadAdminGroupName, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+                                    <TextBlock Text="Max Backup Revisions" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding MaxBackupRevisions, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left" />
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,4">
+                                <Button Content="Test DC Connection" Command="{Binding TestDcConnectionCommand}" Margin="0,0,8,0" />
+                                <Button Content="Test CUCM Connection" Command="{Binding TestCucmConnectionCommand}" Margin="0,0,12,0" />
+                                <TextBlock Text="{Binding ConnectionTestStatus}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+
+            <!-- Save & History Footer -->
+            <DockPanel Grid.Row="3" Margin="0,10,0,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="History &amp; Rollback" Command="{Binding ToggleHistoryDrawerCommand}" Margin="0,0,8,0" />
+                    <Button Content="Save Operational Mappings" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding SaveOperationalMappingsCommand}" Margin="0,0,8,0" />
+                    <Button Content="Save Core Security" Command="{Binding SaveCoreSecurityCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding SaveStatusMessage}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </DockPanel>
+        </Grid>
+
+        <!-- History & 1-Click Rollback Drawer -->
+        <Border Grid.Column="1"
+                Width="340"
+                Margin="12,0,0,0"
+                Background="{DynamicResource BgSurfaceBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12"
+                Visibility="{Binding IsHistoryDrawerOpen, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshBackupsCommand}" Padding="8,3" />
+                    <TextBlock Text="Config Backups (1-Click Rollback)" FontWeight="Bold" VerticalAlignment="Center" />
+                </DockPanel>
+                <Button DockPanel.Dock="Bottom"
+                        Content="1-Click Rollback Selected"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Command="{Binding RollbackSelectedBackupCommand}"
+                        Margin="0,8,0,0" />
+                <DataGrid ItemsSource="{Binding Backups}"
+                          SelectedItem="{Binding SelectedBackup}"
+                          IsReadOnly="True"
+                          SelectionMode="Single">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Tier" Binding="{Binding Tier}" Width="95" />
+                        <DataGridTextColumn Header="Snapshot" Binding="{Binding FileName}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

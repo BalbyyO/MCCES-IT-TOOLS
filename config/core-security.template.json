@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "1.0",
+  "environment": {
+    "domainFqdn": "corp.example.mil",
+    "domainNetBios": "CORP",
+    "siteCode": "SITE01",
+    "domainControllers": [
+      "dc01.corp.example.mil",
+      "dc02.corp.example.mil"
+    ],
+    "allowedCodeSigningThumbprints": [
+      "0000000000000000000000000000000000000000"
+    ],
+    "requireAuthenticodeForPlugins": true,
+    "requireTimestampOnSignature": false,
+    "cucmEndpointFqdn": "cucm01.corp.example.mil",
+    "cucmSecretFilePath": "C:\\ProgramData\\MCCES-IT-TOOLS\\Secrets\\cucm-axl.dpapi",
+    "cucmProtectionDescriptor": "LOCAL=machine",
+    "exchangeEndpointFqdn": "exch01.corp.example.mil",
+    "requireValidTlsCert": true
+  },
+  "rbac": {
+    "leadAdminGroupName": "CORP\\SG-MCCES-IT-LeadAdmins",
+    "leadAdminGroups": [
+      "CORP\\SG-MCCES-IT-LeadAdmins"
+    ],
+    "itAdminGroups": [
+      "CORP\\SG-MCCES-IT-Operators",
+      "CORP\\SG-MCCES-IT-LeadAdmins"
+    ]
+  },
+  "audit": {
+    "logDirectory": "C:\\ProgramData\\MCCES-IT-TOOLS\\Logs",
+    "eventLogSource": "MCCES-IT-TOOLS",
+    "eventLogName": "Application",
+    "localTimeZoneId": "Pacific Standard Time",
+    "workHoursStart": "06:00:00",
+    "workHoursEnd": "18:00:00",
+    "workDays": [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday"
+    ],
+    "redactedKeys": [
+      "password",
+      "authorization",
+      "recoveryPassword",
+      "msFVE-RecoveryPassword",
+      "msLAPS-Password",
+      "ms-Mcs-AdmPwd",
+      "secret",
+      "token"
+    ],
+    "windowsEventLogMirrorEventIds": [
+      1001,
+      1010,
+      1035,
+      1036,
+      2015,
+      2050,
+      2055
+    ]
+  },
+  "configRetention": {
+    "maxBackupRevisions": 30,
+    "backupSubdirectory": "Backups"
+  }
+}
