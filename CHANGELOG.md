@@ -27,6 +27,10 @@ All notable changes to **MCCES-IT-TOOLS** are documented in this file.
   - Added dedicated xUnit & Pester regression tests and updated `.github/ISSUE_TEMPLATE/bug_report.yml` to list all 8 plugins.
 - **Aria Pack & Documentation:** Updated `aria/MCCES-IT-TOOLS-ContentPack.json` to `v2.0.1`, regenerated 15 sanitized annotated WPF screenshots (`corp.example.local` placeholders), and expanded `docs-site/` into a universal all-skill-level offline portal.
 
+### Distribution
+- Added portable **self-contained `win-x64` release packaging** (`build/New-ReleasePackage.ps1`), bundling the `.NET 10.0.16` Desktop Runtime, all 8 PowerShell plugins, `config/*.template.json`, `aria/` assets, `docs/DEPLOYMENT.md`, helper scripts, and `README-FIRST.txt` (intentionally unsigned so each organization re-signs with its Enterprise CA using `Sign-Release.ps1 -SkipValidlySigned`).
+- Added automated GitHub Actions release pipeline (`.github/workflows/release.yml`) that runs all `.NET`, Pester, and `PSScriptAnalyzer` gates, builds the app ZIP and offline Docusaurus portal ZIP, generates a **CycloneDX JSON SBOM**, computes **`SHA256SUMS.txt`**, attaches **GitHub build-provenance attestations**, and publishes assets to the matching GitHub Release.
+
 ## [1.0.1] - 2026-12-03
 
 ### Security & Vulnerability Remediation (CISA KEV & CVE.org Audit)

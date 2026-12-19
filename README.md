@@ -14,6 +14,14 @@
 
 ![MCCES-IT-TOOLS Main Shell Overview](docs-site/static/img/screenshots/01-main-shell-overview.png)
 
+## Download Prebuilt Release
+
+No compiler required: grab the portable self-contained `win-x64` package, offline docs ZIP, CycloneDX SBOM, and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/BalbyyO/MCCES-IT-TOOLS/releases)** (see [Download the Prebuilt Release](docs-site/docs/install/prebuilt-release.md)).
+
+1. **Verify** SHA-256 against `SHA256SUMS.txt` (and optionally `gh attestation verify <zip> --repo BalbyyO/MCCES-IT-TOOLS`).
+2. **Re-sign** in-house with `scripts\Sign-Release.ps1 -Thumbprint <YOUR-THUMBPRINT> -ArtifactsPath <folder> -SkipValidlySigned` (the package ships unsigned so STIG Authenticode enforcement stays enabled with your Enterprise CA).
+3. **Deploy** per `docs\DEPLOYMENT.md`, add your thumbprint to `config\core-security.json`, and run `Workbench.App.exe` (no separate `.NET 10 Desktop Runtime` install needed).
+
 ## Key Capabilities
 
 - **Two-Tier RBAC Configuration (`ConfigManager`):** Splits Tier 1 `core-security.json` (Lead Admin locked) from Tier 2 `operational-mappings.json` (IT Admin editable), with SHA-256 optimistic concurrency, 30-revision backup rotation, 1-click rollback (`Event 2055`), out-of-band edit detection (`Event 1036`), and live multi-RDP `FileSystemWatcher` reload banners.
@@ -30,7 +38,7 @@
 | --- | --- |
 | [`MCCES-IT-TOOLS.sln`](MCCES-IT-TOOLS.sln) | .NET 10 Windows solution (`Contracts`, `Core`, `PluginHost`, `App`, `Tests`) |
 | [`plugins/`](plugins) | Eight PowerShell 7.6 modules (`Mod.ADUsers`, `Mod.ADComputers`, `Mod.ADRecovery`, `Mod.ADGPO`, `Mod.DNS`, `Mod.DHCP`, `Mod.Exchange`, `Mod.CiscoCUCM`) |
-| [`build/`](build) | `Sign-Release.ps1` Authenticode signing utility & `Protect-CucmSecret.ps1` DPAPI-NG sealer |
+| [`build/`](build) | `New-ReleasePackage.ps1` self-contained packager, `Sign-Release.ps1` Authenticode signer & `Protect-CucmSecret.ps1` DPAPI-NG sealer |
 | [`config/`](config) | Sanitized `core-security.template.json` & `operational-mappings.template.json` |
 | [`aria/`](aria) | VMware Aria Operations for Logs Agent Group `.ini` & Anomaly Content Pack `.json` |
 | [`docs-site/`](docs-site) | Self-contained offline-searchable Docusaurus documentation site + IIS `web.config` |

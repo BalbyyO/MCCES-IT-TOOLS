@@ -4,6 +4,8 @@
 [Dd]ebug/
 [Rr]elease/
 publish/
+artifacts/
+.tools/
 TestResults/
 *.user
 *.suo

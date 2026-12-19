@@ -26,6 +26,10 @@
 .PARAMETER VerifyAfterSign
     When set (default: $true), runs Get-AuthenticodeSignature on every artifact and fails if Status is not Valid
     or if the signer thumbprint does not match.
+
+.PARAMETER SkipValidlySigned
+    When set, leaves files that already have a Valid Authenticode signature (such as Microsoft-signed
+    self-contained .NET runtime DLLs and built-in PowerShell modules) untouched instead of re-signing them.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
@@ -49,7 +53,10 @@ param(
     [string]$TimestampServer,
 
     [Parameter()]
-    [bool]$VerifyAfterSign = $true
+    [bool]$VerifyAfterSign = $true,
+
+    [Parameter()]
+    [switch]$SkipValidlySigned
 )
 
 Set-StrictMode -Version Latest
@@ -111,8 +118,17 @@ Write-Information "Signing $(@($filesToSign).Count) artifact(s) under '$resolved
 
 $failedFiles = [System.Collections.Generic.List[string]]::new()
 $signedCount = 0
+$skippedCount = 0
 
 foreach ($file in $filesToSign) {
+    if ($SkipValidlySigned) {
+        $existingSig = Get-AuthenticodeSignature -LiteralPath $file.FullName
+        if ($existingSig.Status -eq [System.Management.Automation.SignatureStatus]::Valid) {
+            $skippedCount++
+            continue
+        }
+    }
+
     if ($PSCmdlet.ShouldProcess($file.FullName, "Set-AuthenticodeSignature ($HashAlgorithm)")) {
         $signParams = @{
             LiteralPath   = $file.FullName
@@ -150,4 +166,4 @@ if ($failedFiles.Count -gt 0) {
     throw "Authenticode signing failed for $($failedFiles.Count) file(s):$([Environment]::NewLine)$summary"
 }
 
-Write-Information "Successfully signed and verified $signedCount artifact(s)." -InformationAction Continue
+Write-Information "Successfully signed and verified $signedCount artifact(s) ($skippedCount validly-signed file(s) skipped)." -InformationAction Continue

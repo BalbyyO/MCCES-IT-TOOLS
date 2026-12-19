@@ -9,6 +9,7 @@ const sidebars: SidebarsConfig = {
       collapsed: false,
       items: [
         'install/prerequisites',
+        'install/prebuilt-release',
         'install/jumpbox-setup',
         'install/code-signing',
         'install/cucm-exchange-setup',

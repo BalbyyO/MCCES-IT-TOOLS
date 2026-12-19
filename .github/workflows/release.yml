@@ -1,0 +1,212 @@
+name: Build Prebuilt Release Package
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag, e.g. v2.0.1'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+    steps:
+      - name: Checkout source at release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          path: source
+
+      - name: Checkout packaging tooling from workflow commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: tooling
+          sparse-checkout: build
+
+      - name: Validate release tag and resolve version
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v(\d+\.\d+\.\d+)$') {
+            throw "Release tag '$env:RELEASE_TAG' must match '^v\d+\.\d+\.\d+$'."
+          }
+          $version = $Matches[1]
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Information "Building release package for $env:RELEASE_TAG (Version=$version)" -InformationAction Continue
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: source/docs-site/package-lock.json
+
+      - name: Restore, build, test, and scan .NET packages
+        working-directory: source
+        run: |
+          dotnet restore MCCES-IT-TOOLS.sln
+          if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed ($LASTEXITCODE)." }
+
+          dotnet build MCCES-IT-TOOLS.sln -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)." }
+
+          dotnet test MCCES-IT-TOOLS.sln -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { throw "dotnet test failed ($LASTEXITCODE)." }
+
+          $vulnOutput = dotnet list MCCES-IT-TOOLS.sln package --vulnerable --include-transitive 2>&1 | Out-String
+          Write-Output $vulnOutput
+          if ($LASTEXITCODE -ne 0) { throw "dotnet list package --vulnerable failed ($LASTEXITCODE)." }
+          if ($vulnOutput -match 'has the following vulnerable packages') {
+            throw 'Vulnerable NuGet package(s) detected. Blocking release.'
+          }
+
+      - name: Run Pester and PSScriptAnalyzer gates
+        run: |
+          Install-Module Pester -MinimumVersion 5.6.0 -Force -SkipPublisherCheck -Scope CurrentUser
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+
+          $pester = Invoke-Pester -Path source/tests/Pester/*.Tests.ps1 -PassThru
+          Write-Information "Pester Summary: Passed=$($pester.PassedCount) Failed=$($pester.FailedCount) Total=$($pester.TotalCount)" -InformationAction Continue
+          if ($pester.FailedCount -gt 0) {
+            throw "Pester failed with $($pester.FailedCount) failing test(s)."
+          }
+
+          $saPlugins = @(Invoke-ScriptAnalyzer -Path source/plugins -Recurse -Severity Error,Warning)
+          $saBuild = @(Invoke-ScriptAnalyzer -Path tooling/build -Recurse -Severity Error,Warning)
+          if ($saPlugins.Count -gt 0) {
+            $saPlugins | Format-Table -AutoSize | Out-String | Write-Output
+            throw "PSScriptAnalyzer reported $($saPlugins.Count) finding(s) under source/plugins."
+          }
+          if ($saBuild.Count -gt 0) {
+            $saBuild | Format-Table -AutoSize | Out-String | Write-Output
+            throw "PSScriptAnalyzer reported $($saBuild.Count) finding(s) under tooling/build."
+          }
+          Write-Information 'PSScriptAnalyzer passed with 0 findings.' -InformationAction Continue
+
+      - name: Build self-contained release package and offline docs
+        run: |
+          pwsh -NoProfile -File tooling/build/New-ReleasePackage.ps1 `
+            -SourceRoot (Join-Path $PWD 'source') `
+            -Version $env:VERSION `
+            -OutputDirectory (Join-Path $PWD 'artifacts/out') `
+            -IncludeDocs
+          if ($LASTEXITCODE -ne 0) { throw "New-ReleasePackage.ps1 failed ($LASTEXITCODE)." }
+
+      - name: Smoke test extracted executable
+        continue-on-error: true
+        run: |
+          $zipPath = Join-Path $PWD "artifacts/out/MCCES-IT-TOOLS-v$env:VERSION-win-x64.zip"
+          $smokeDir = Join-Path $env:RUNNER_TEMP "mcces-smoke-$([guid]::NewGuid().ToString('N'))"
+          try {
+            Expand-Archive -LiteralPath $zipPath -DestinationPath $smokeDir -Force
+            $exePath = Join-Path $smokeDir "MCCES-IT-TOOLS-v$env:VERSION-win-x64/Workbench.App.exe"
+            $proc = Start-Process -FilePath $exePath -PassThru
+            Start-Sleep -Seconds 15
+            $proc.Refresh()
+            if ($proc.HasExited) {
+              Write-Warning "Smoke test process exited early with code $($proc.ExitCode)."
+            } else {
+              Write-Information "Smoke test process stayed alive for 15s (PID=$($proc.Id))." -InformationAction Continue
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            }
+          }
+          finally {
+            if (Test-Path -LiteralPath $smokeDir) {
+              Remove-Item -LiteralPath $smokeDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
+
+      - name: Generate CycloneDX SBOM (JSON)
+        run: |
+          dotnet tool install CycloneDX --tool-path .tools
+          if ($LASTEXITCODE -ne 0) { throw "Failed to install CycloneDX tool ($LASTEXITCODE)." }
+
+          $sbomFileName = "MCCES-IT-TOOLS-v$env:VERSION-sbom.cdx.json"
+          $outDir = Join-Path $PWD 'artifacts/out'
+          & ./.tools/dotnet-CycloneDX.exe `
+            source/src/Workbench.App/Workbench.App.csproj `
+            --output $outDir `
+            --filename $sbomFileName `
+            --output-format Json `
+            --recursive `
+            --runtime win-x64 `
+            --configuration Release `
+            --set-name MCCES-IT-TOOLS `
+            --set-version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "dotnet-CycloneDX failed ($LASTEXITCODE)." }
+
+          $sbomPath = Join-Path $outDir $sbomFileName
+          if (-not (Test-Path -LiteralPath $sbomPath -PathType Leaf)) {
+            throw "Expected SBOM file missing: '$sbomPath'."
+          }
+          $null = Get-Content -LiteralPath $sbomPath -Raw | ConvertFrom-Json -ErrorAction Stop
+          Write-Information "Generated and validated SBOM: $sbomFileName" -InformationAction Continue
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          $outDir = Join-Path $PWD 'artifacts/out'
+          $sumsPath = Join-Path $outDir 'SHA256SUMS.txt'
+          $assets = Get-ChildItem -LiteralPath $outDir -File |
+            Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
+            Sort-Object -Property Name
+          $lines = foreach ($asset in $assets) {
+            $hash = (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($asset.Name)"
+          }
+          [System.IO.File]::WriteAllLines($sumsPath, $lines, [System.Text.UTF8Encoding]::new($false))
+          Write-Output ($lines -join [Environment]::NewLine)
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'artifacts/out/*'
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCCES-IT-TOOLS-${{ env.RELEASE_TAG }}
+          path: artifacts/out
+          retention-days: 30
+
+      - name: Publish assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view $env:RELEASE_TAG --repo "${{ github.repository }}" 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:RELEASE_TAG `
+              --title "MCCES-IT-TOOLS $env:RELEASE_TAG" `
+              --notes "See CHANGELOG.md" `
+              --verify-tag `
+              --repo "${{ github.repository }}"
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)." }
+          }
+
+          $assetPaths = @(Get-ChildItem -LiteralPath 'artifacts/out' -File | ForEach-Object { $_.FullName })
+          gh release upload $env:RELEASE_TAG @assetPaths --clobber --repo "${{ github.repository }}"
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed ($LASTEXITCODE)." }

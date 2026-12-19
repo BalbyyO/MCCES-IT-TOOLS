@@ -34,6 +34,10 @@ pwsh -NoProfile -File .\build\Sign-Release.ps1 `
 On disconnected enclaves, omit `-TimestampServer` when invoking `build/Sign-Release.ps1`, and set `"requireTimestampOnSignature": false` in `core-security.json` so valid signatures do not fail due to unreachable internet TSAs. If your enclave hosts an internal RFC 3161 responder, pass `-TimestampServer "http://tsa.corp.example.local/tsp"` and set `"requireTimestampOnSignature": true`.
 :::
 
+:::info Signing the Prebuilt Self-Contained Release Package
+When re-signing the downloaded self-contained `win-x64` release ZIP, pass `-SkipValidlySigned` to `scripts\Sign-Release.ps1` so already-trusted Microsoft signatures on the bundled `.NET 10` runtime DLLs and built-in PowerShell modules remain intact while your Enterprise CA signs `Workbench.App.exe`, app/plugin DLLs, and all `.psd1`/`.psm1` plugin modules.
+:::
+
 ## Step 2: Trust the Signing Chain on the Jump Box
 
 Ensure the Jump Box trusts the Enterprise Code Signing certificate chain in **Local Machine** stores (accessible to all RDP sessions):
