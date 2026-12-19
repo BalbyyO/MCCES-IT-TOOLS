@@ -21,7 +21,10 @@ All notable changes to **MCCES-IT-TOOLS** are documented in this file.
 - **WPF UI & 360° Host Lookup (`impeccable` Dark & Light Themes):**
   - Replaced Aero2 bleed with native `ControlTemplate`s for `TabItem`, `ComboBox`, `ComboBoxItem`, `Button`, and `ProgressBar` plus Clear-Box card styles and semantic status pills.
   - Expanded shell to **7 operational tabs** including **360° Host Lookup** with 1-click **Open in Recovery Vault →** (preserving `ReasonTicket` gate) and inline DHCP Option `150` quick-check in Room Swap.
-- **Security Patch:** Pinned `System.Net.Http.WinHttpHandler` to `10.0.16` in `Workbench.PluginHost.csproj` to resolve `NU1902` (`GHSA-8965-ccpx-x224`).
+- **Security & CISA KEV Hardening (Catalog `2026.12.18`):**
+  - Upgraded LTS dependencies: `System.Diagnostics.EventLog`, `System.DirectoryServices`, `System.Security.Cryptography.ProtectedData`, and `System.IO.Packaging` to `10.0.16` (keeping `System.Net.Http.WinHttpHandler 10.0.16` for `NU1902` / `GHSA-8965-ccpx-x224` / `CVE-2026-133287`), `DocumentFormat.OpenXml` to `3.5.1`, and `Microsoft.PowerShell.SDK` to `7.6.11`.
+  - Applied 4 code-level security hardenings: Kerberos Signing/Sealing + `IsSafeDistinguishedName` + RFC 4514 `EscapeRdnValue` in `AdTopologyService`; `PathSafetyValidator.EnsureSafeLocalPath` across `ConfigManager`, `AuditLogger`, `DpapiSecretProtector`, and `Mod.ADGPO` `ExportReport`; DNS/DHCP/`EndpointManagerUrl` HTTPS+FQDN validation in `SettingsViewModel`; `MaxDepth = 32` in `WorkbenchJsonOptions` plus `-Authentication Kerberos` WSMan `CimSession` options and query character allowlists in `Mod.DNS`, `Mod.DHCP`, and `Mod.ADRecovery`.
+  - Added dedicated xUnit & Pester regression tests and updated `.github/ISSUE_TEMPLATE/bug_report.yml` to list all 8 plugins.
 - **Aria Pack & Documentation:** Updated `aria/MCCES-IT-TOOLS-ContentPack.json` to `v2.0.1`, regenerated 15 sanitized annotated WPF screenshots (`corp.example.local` placeholders), and expanded `docs-site/` into a universal all-skill-level offline portal.
 
 ## [1.0.1] - 2026-12-03

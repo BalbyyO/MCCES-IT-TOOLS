@@ -562,7 +562,8 @@ function Invoke-ResetBitLockerPinAction {
     $pinMethod = 'Win32_EncryptableVolume.ChangePIN'
     $recoveryBackupSucceeded = $false
     try {
-        $cimSession = New-CimSession -ComputerName $targetFqdn -OperationTimeoutSec 15 -ErrorAction Stop
+        $cimOption = New-CimSessionOption -Protocol Wsman
+        $cimSession = New-CimSession -ComputerName $targetFqdn -Authentication Kerberos -SessionOption $cimOption -OperationTimeoutSec 15 -ErrorAction Stop
         $vol = Get-CimInstance -CimSession $cimSession -Namespace 'root\CIMV2\Security\MicrosoftVolumeEncryption' -ClassName 'Win32_EncryptableVolume' -Filter "DriveLetter = '$mountPoint'" -ErrorAction Stop | Select-Object -First 1
         if ($null -eq $vol) {
             return Format-AdRecoveryStepResult -StepName 'ResetBitLockerPin' -Success $false -Status 'FAILED' -EventId 2057 -Severity 'Error' -Message "BitLocker volume '$mountPoint' was not found on '$compName'." -Target $compName

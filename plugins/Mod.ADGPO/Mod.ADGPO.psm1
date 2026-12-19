@@ -248,9 +248,33 @@ function Invoke-ExportReport {
     if ($outputPath -match '(^|[\\/])\.\.([\\/]|$)') {
         return Format-GpoStepResult -StepName 'ExportReport' -Success $false -Status 'ValidationFailed' -EventId 5099 -Severity 'Error' -Message 'Export OutputPath must not contain parent directory traversal (..).' -Target $outputPath
     }
+    if ($outputPath.StartsWith('\\', [System.StringComparison]::Ordinal) -or $outputPath.StartsWith('//', [System.StringComparison]::Ordinal)) {
+        return Format-GpoStepResult -StepName 'ExportReport' -Success $false -Status 'ValidationFailed' -EventId 5099 -Severity 'Error' -Message 'Export OutputPath must be a local path; UNC and Windows device paths are blocked.' -Target $outputPath
+    }
+    $firstColon = $outputPath.IndexOf(':')
+    if ($firstColon -ge 0 -and (-not ($firstColon -eq 1 -and $outputPath[0] -match '^[A-Za-z]$') -or $outputPath.IndexOf(':', 2) -ge 0)) {
+        return Format-GpoStepResult -StepName 'ExportReport' -Success $false -Status 'ValidationFailed' -EventId 5099 -Severity 'Error' -Message 'Export OutputPath must not contain NTFS Alternate Data Streams or invalid drive syntax.' -Target $outputPath
+    }
+    $fileNameOnly = [System.IO.Path]::GetFileNameWithoutExtension($outputPath)
+    if ($fileNameOnly -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$') {
+        return Format-GpoStepResult -StepName 'ExportReport' -Success $false -Status 'ValidationFailed' -EventId 5099 -Severity 'Error' -Message "Export OutputPath uses reserved Windows device name '$fileNameOnly'." -Target $outputPath
+    }
     $ext = [System.IO.Path]::GetExtension($outputPath)
     if ($ext -notin @('.html', '.csv')) {
         return Format-GpoStepResult -StepName 'ExportReport' -Success $false -Status 'ValidationFailed' -EventId 5099 -Severity 'Error' -Message "Export OutputPath extension '$ext' is not allowed. Use .html or .csv." -Target $outputPath
+    }
+    $resolvedOutputPath = [System.IO.Path]::GetFullPath($outputPath)
+    $cursor = $resolvedOutputPath
+    while (-not [string]::IsNullOrEmpty($cursor)) {
+        if (Test-Path -LiteralPath $cursor) {
+            $itemInfo = Get-Item -LiteralPath $cursor -Force -ErrorAction SilentlyContinue
+            if ($null -ne $itemInfo -and ($itemInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                return Format-GpoStepResult -StepName 'ExportReport' -Success $false -Status 'ValidationFailed' -EventId 5099 -Severity 'Error' -Message "Export OutputPath resolves through a blocked reparse point at '$cursor'." -Target $outputPath
+            }
+        }
+        $parentCursor = [System.IO.Path]::GetDirectoryName($cursor)
+        if ([string]::IsNullOrEmpty($parentCursor) -or $parentCursor -eq $cursor) { break }
+        $cursor = $parentCursor
     }
 
     try {

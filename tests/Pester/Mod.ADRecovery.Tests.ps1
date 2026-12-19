@@ -16,8 +16,11 @@ BeforeAll {
     if (-not (Get-Command -Name 'Get-LapsADPassword' -ErrorAction SilentlyContinue)) {
         function global:Get-LapsADPassword { param($Identity, $DomainController, [switch]$AsPlainText, [switch]$IncludeHistory) }
     }
+    if (-not (Get-Command -Name 'New-CimSessionOption' -ErrorAction SilentlyContinue)) {
+        function global:New-CimSessionOption { param($Protocol) }
+    }
     if (-not (Get-Command -Name 'New-CimSession' -ErrorAction SilentlyContinue)) {
-        function global:New-CimSession { param($ComputerName, $OperationTimeoutSec) }
+        function global:New-CimSession { param($ComputerName, $Authentication, $SessionOption, $OperationTimeoutSec) }
     }
     if (-not (Get-Command -Name 'Remove-CimSession' -ErrorAction SilentlyContinue)) {
         function global:Remove-CimSession { param($CimSession) }
@@ -315,7 +318,17 @@ Describe 'Mod.ADRecovery' {
     }
 
     It 'executes atomic ResetBitLockerPin (2057) via CIM ChangePIN and fallback ProtectKeyWithTPMAndPIN without logging PIN' {
-        Mock -ModuleName Mod.ADRecovery New-CimSession { return [Microsoft.Management.Infrastructure.CimSession]::Create('PRGA-WKS-0042') }
+        Mock -ModuleName Mod.ADRecovery New-CimSessionOption {
+            param($Protocol)
+            $Protocol | Should -Be 'Wsman'
+            return [Microsoft.Management.Infrastructure.Options.WSManSessionOptions]::new()
+        }
+        Mock -ModuleName Mod.ADRecovery New-CimSession {
+            param($Authentication, $SessionOption)
+            $Authentication | Should -Be 'Kerberos'
+            $SessionOption | Should -BeOfType [Microsoft.Management.Infrastructure.Options.WSManSessionOptions]
+            return [Microsoft.Management.Infrastructure.CimSession]::Create('PRGA-WKS-0042')
+        }
         Mock -ModuleName Mod.ADRecovery Remove-CimSession {}
         Mock -ModuleName Mod.ADRecovery Get-CimInstance {
             return [Microsoft.Management.Infrastructure.CimInstance]::new('Win32_EncryptableVolume', 'root/CIMV2/Security/MicrosoftVolumeEncryption')

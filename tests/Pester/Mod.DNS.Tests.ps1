@@ -4,8 +4,11 @@ BeforeAll {
     $script:ModuleRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..\plugins\Mod.DNS')
     $script:ManifestPath = Join-Path $script:ModuleRoot 'Mod.DNS.psd1'
 
+    if (-not (Get-Command -Name 'New-CimSessionOption' -ErrorAction SilentlyContinue)) {
+        function global:New-CimSessionOption { param($Protocol) }
+    }
     if (-not (Get-Command -Name 'New-CimSession' -ErrorAction SilentlyContinue)) {
-        function global:New-CimSession { param($ComputerName, $OperationTimeoutSec) }
+        function global:New-CimSession { param($ComputerName, $Authentication, $SessionOption, $OperationTimeoutSec) }
     }
     if (-not (Get-Command -Name 'Remove-CimSession' -ErrorAction SilentlyContinue)) {
         function global:Remove-CimSession { param($CimSession) }
@@ -39,8 +42,15 @@ Describe 'Mod.DNS' {
                 DnsServers = @('dns01.corp.example.local')
             }
         }
+        Mock -ModuleName Mod.DNS New-CimSessionOption {
+            param($Protocol)
+            $Protocol | Should -Be 'Wsman'
+            return [Microsoft.Management.Infrastructure.Options.WSManSessionOptions]::new()
+        }
         Mock -ModuleName Mod.DNS New-CimSession {
-            param($ComputerName, $OperationTimeoutSec)
+            param($ComputerName, $Authentication, $SessionOption, $OperationTimeoutSec)
+            $Authentication | Should -Be 'Kerberos'
+            $SessionOption | Should -BeOfType [Microsoft.Management.Infrastructure.Options.WSManSessionOptions]
             $OperationTimeoutSec | Should -Be 15
             return [Microsoft.Management.Infrastructure.CimSession]::Create($ComputerName)
         }
@@ -124,5 +134,14 @@ Describe 'Mod.DNS' {
         $orphanRes = Invoke-PluginAction -Context $script:Context -ActionName 'CrossCheckAdOrphans' -Items @([PSCustomObject]@{ ZoneName = 'corp.example.local' }) -Config $script:Config
         $orphanRes[0].EventId | Should -Be 6005
         $orphanRes[0].AfterState.OrphanCount | Should -Be 1
+    }
+
+    It 'enforces Kerberos WSMan CIM auth and rejects disallowed query characters' {
+        Mock -ModuleName Mod.DNS Get-DnsServerZone { return @() }
+        $badRes = Invoke-PluginAction -Context $script:Context -Items @([PSCustomObject]@{ Query = 'bad$(whoami)'; RecordType = 'A' }) -Config $script:Config
+        $badRes[0].Success | Should -BeFalse
+        $badRes[0].Status | Should -Be 'ValidationFailed'
+        $badRes[0].EventId | Should -Be 6099
+        Should -Invoke -ModuleName Mod.DNS New-CimSession -Times 1 -ParameterFilter { $Authentication -eq 'Kerberos' }
     }
 }

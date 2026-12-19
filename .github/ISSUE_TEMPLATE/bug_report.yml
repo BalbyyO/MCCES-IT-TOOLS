@@ -15,7 +15,7 @@ body:
         - WPF App (MainWindow / Tabs / ViewModels)
         - Workbench.Core (ConfigManager / AuditLogger / IdentityFormatter)
         - Workbench.PluginHost (Authenticode / PowerShell Runner)
-        - PowerShell Plugin (Mod.ADUsers / Mod.ADComputers / Mod.ADRecovery / Mod.Exchange / Mod.CiscoCUCM)
+        - PowerShell Plugin (Mod.ADUsers / Mod.ADComputers / Mod.ADRecovery / Mod.ADGPO / Mod.DNS / Mod.DHCP / Mod.Exchange / Mod.CiscoCUCM)
         - Aria Operations for Logs Pack
         - Documentation Site (docs-site)
     validations:

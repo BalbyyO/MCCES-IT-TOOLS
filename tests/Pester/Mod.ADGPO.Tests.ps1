@@ -167,4 +167,17 @@ Describe 'Mod.ADGPO' {
         $res[0].Success | Should -BeFalse
         $res[0].Status | Should -Be 'ValidationFailed'
     }
+
+    It 'rejects reserved Windows device names and UNC paths on ExportReport' {
+        $expCtx = $script:Context | Select-Object *
+        $expCtx.ActionName = 'ExportReport'
+
+        $conRes = Invoke-PluginAction -Context $expCtx -Items @([PSCustomObject]@{ OutputPath = 'C:\Temp\CON.csv'; Format = 'CSV'; Rows = @() })
+        $conRes[0].Success | Should -BeFalse
+        $conRes[0].Status | Should -Be 'ValidationFailed'
+
+        $uncRes = Invoke-PluginAction -Context $expCtx -Items @([PSCustomObject]@{ OutputPath = '\\evil.example.local\share\out.csv'; Format = 'CSV'; Rows = @() })
+        $uncRes[0].Success | Should -BeFalse
+        $uncRes[0].Status | Should -Be 'ValidationFailed'
+    }
 }

@@ -31,6 +31,9 @@ public sealed partial class AdTopologyService : IAdTopologyService
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._\-\s]{0,63}$", RegexOptions.CultureInvariant)]
     private static partial Regex SafeOuNameRegex();
 
+    [GeneratedRegex(@"^(?:OU|CN|DC)=(?:\\.|[^,=+\""\\<>#;\r\n\0()*\/])+(?:,(?:OU|CN|DC)=(?:\\.|[^,=+\""\\<>#;\r\n\0()*\/])+)*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SafeDistinguishedNameRegex();
+
     public AdTopologyService(IAuditLogger? auditLogger = null, IAdDirectoryAdapter? adapter = null)
     {
         _auditLogger = auditLogger;
@@ -92,7 +95,9 @@ public sealed partial class AdTopologyService : IAdTopologyService
         => Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (string.IsNullOrWhiteSpace(parentOuDn) || !EndpointValidator.TryValidateFqdn(pinnedDcFqdn, out _))
+            if (string.IsNullOrWhiteSpace(parentOuDn) ||
+                !IsSafeDistinguishedName(parentOuDn) ||
+                !EndpointValidator.TryValidateFqdn(pinnedDcFqdn, out _))
             {
                 return (IReadOnlyList<AdChildOuItem>)[];
             }
@@ -132,9 +137,9 @@ public sealed partial class AdTopologyService : IAdTopologyService
                 throw new UnauthorizedAccessException("Creating child OUs requires membership in the configured CreateSubOu RBAC group.");
             }
 
-            if (string.IsNullOrWhiteSpace(parentOuDn))
+            if (string.IsNullOrWhiteSpace(parentOuDn) || !IsSafeDistinguishedName(parentOuDn))
             {
-                throw new ArgumentException("Parent OU Distinguished Name is required.", nameof(parentOuDn));
+                throw new ArgumentException("A valid Parent OU Distinguished Name is required.", nameof(parentOuDn));
             }
 
             if (string.IsNullOrWhiteSpace(subOuName) || !SafeOuNameRegex().IsMatch(subOuName.Trim()))
@@ -264,6 +269,15 @@ public sealed partial class AdTopologyService : IAdTopologyService
 
             if (live is null)
             {
+                if (!IsSafeDistinguishedName(reference.DistinguishedName))
+                {
+                    return new AdHealthCheckResult(
+                        entityKind,
+                        label,
+                        reference with { HealthStatus = AdReferenceHealthStatus.Unknown },
+                        $"Invalid Distinguished Name '{reference.DistinguishedName}'.");
+                }
+
                 // Fall back to DN lookup when GUID is not yet cached (e.g., freshly migrated v1 config)
                 live = _adapter.ResolveByDn(dc, reference.DistinguishedName);
                 if (live is null)
@@ -319,6 +333,47 @@ public sealed partial class AdTopologyService : IAdTopologyService
         return string.Join("/", parts);
     }
 
+    public static bool IsSafeDistinguishedName(string? distinguishedName)
+    {
+        if (string.IsNullOrWhiteSpace(distinguishedName))
+        {
+            return false;
+        }
+
+        var trimmed = distinguishedName.Trim();
+        if (trimmed.Length > 1024)
+        {
+            return false;
+        }
+
+        return SafeDistinguishedNameRegex().IsMatch(trimmed);
+    }
+
+    public static string EscapeRdnValue(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        var sb = new System.Text.StringBuilder(value.Length + 8);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var ch = value[i];
+            var mustEscape = ch is '\\' or ',' or '+' or '"' or '<' or '>' or ';' or '='
+                || (i == 0 && ch is ' ' or '#')
+                || (i == value.Length - 1 && ch == ' ');
+            if (mustEscape)
+            {
+                sb.Append('\\');
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
+    }
+
     public static string EscapeLdapFilterValue(string value) =>
         value
             .Replace("\\", "\\5c")
@@ -355,10 +410,16 @@ public sealed partial class AdTopologyService : IAdTopologyService
 
     private sealed class LdapDirectoryAdapter : IAdDirectoryAdapter
     {
+        private const AuthenticationTypes SecureBindFlags =
+            AuthenticationTypes.Secure | AuthenticationTypes.Signing | AuthenticationTypes.Sealing;
+
+        private static DirectoryEntry CreateSecureEntry(string adsPath) =>
+            new(adsPath, username: null, password: null, SecureBindFlags);
+
         public IReadOnlyList<AdObjectReference> Search(string targetHost, string baseDn, string ldapFilter, int sizeLimit)
         {
             var results = new List<AdObjectReference>();
-            using var entry = new DirectoryEntry($"LDAP://{targetHost}/{baseDn}");
+            using var entry = CreateSecureEntry($"LDAP://{targetHost}/{baseDn}");
             using var searcher = new DirectorySearcher(entry)
             {
                 SearchScope = SearchScope.Subtree,
@@ -397,7 +458,7 @@ public sealed partial class AdTopologyService : IAdTopologyService
 
         public AdObjectReference? ResolveByGuid(string targetHost, Guid objectGuid)
         {
-            using var entry = new DirectoryEntry($"LDAP://{targetHost}/<GUID={objectGuid:D}>");
+            using var entry = CreateSecureEntry($"LDAP://{targetHost}/<GUID={objectGuid:D}>");
             var dn = entry.Properties["distinguishedName"]?.Value?.ToString();
             if (string.IsNullOrWhiteSpace(dn))
             {
@@ -416,7 +477,7 @@ public sealed partial class AdTopologyService : IAdTopologyService
 
         public AdObjectReference? ResolveByDn(string targetHost, string distinguishedName)
         {
-            using var entry = new DirectoryEntry($"LDAP://{targetHost}/{distinguishedName}");
+            using var entry = CreateSecureEntry($"LDAP://{targetHost}/{distinguishedName}");
             var dn = entry.Properties["distinguishedName"]?.Value?.ToString();
             if (string.IsNullOrWhiteSpace(dn))
             {
@@ -438,8 +499,8 @@ public sealed partial class AdTopologyService : IAdTopologyService
 
         public AdObjectReference CreateOrganizationalUnit(string targetHost, string parentOuDn, string ouName)
         {
-            using var parent = new DirectoryEntry($"LDAP://{targetHost}/{parentOuDn}");
-            var escapedRdn = ouName.Replace(",", "\\,").Replace("+", "\\+").Replace("\"", "\\\"");
+            using var parent = CreateSecureEntry($"LDAP://{targetHost}/{parentOuDn}");
+            var escapedRdn = EscapeRdnValue(ouName);
             using var child = parent.Children.Add($"OU={escapedRdn}", "organizationalUnit");
             child.CommitChanges();
 

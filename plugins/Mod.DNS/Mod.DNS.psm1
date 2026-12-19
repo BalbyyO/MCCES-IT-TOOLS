@@ -148,6 +148,10 @@ function Invoke-SearchRecord {
         return Format-DnsStepResult -StepName 'SearchRecords' -Success $false -Status 'ValidationFailed' -EventId 6099 -Severity 'Error' -Message "Unsupported DNS record type '$rrType'." -Target $rrType
     }
 
+    if ($query -notmatch '^[A-Za-z0-9._\-\*:%]{0,128}$') {
+        return Format-DnsStepResult -StepName 'SearchRecords' -Success $false -Status 'ValidationFailed' -EventId 6099 -Severity 'Error' -Message "DNS search query contains disallowed characters (allowed: letters, digits, . _ - * : %; max 128)." -Target $query
+    }
+
     if (-not [string]::IsNullOrWhiteSpace($zoneName) -and -not (Test-SafeZoneName -ZoneName $zoneName)) {
         return Format-DnsStepResult -StepName 'SearchRecords' -Success $false -Status 'ValidationFailed' -EventId 6099 -Severity 'Error' -Message "Invalid DNS zone name '$zoneName'." -Target $zoneName
     }
@@ -481,7 +485,8 @@ function Resolve-Ipv4FromPtr {
 
 function Connect-DnsCimSession {
     param([string]$ComputerName)
-    return New-CimSession -ComputerName $ComputerName -OperationTimeoutSec 15 -ErrorAction Stop
+    $sessionOption = New-CimSessionOption -Protocol Wsman
+    return New-CimSession -ComputerName $ComputerName -Authentication Kerberos -SessionOption $sessionOption -OperationTimeoutSec 15 -ErrorAction Stop
 }
 
 function Resolve-DnsServerFqdn {

@@ -785,6 +785,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        ValidationErrors.Clear();
+        OnPropertyChanged(nameof(HasValidationErrors));
+
         IsBusy = true;
         try
         {
@@ -956,6 +959,39 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(CucmEndpointFqdn) && !EndpointValidator.TryValidateFqdn(CucmEndpointFqdn, out var cucmErr))
         {
             errors.Add($"CUCM Endpoint FQDN: {cucmErr}");
+        }
+
+        foreach (var dns in DnsServersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!EndpointValidator.TryValidateFqdn(dns, out var dnsErr))
+            {
+                errors.Add($"DNS Server '{dns}': {dnsErr}");
+            }
+        }
+
+        foreach (var dhcp in DhcpServersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!EndpointValidator.TryValidateFqdn(dhcp, out var dhcpErr))
+            {
+                errors.Add($"DHCP Server '{dhcp}': {dhcpErr}");
+            }
+        }
+
+        if (EndpointManagerEnabled || !string.IsNullOrWhiteSpace(EndpointManagerUrl))
+        {
+            if (!Uri.TryCreate(EndpointManagerUrl.Trim(), UriKind.Absolute, out var emUri) ||
+                !string.Equals(emUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add("Endpoint Manager URL must be an absolute https:// URL.");
+            }
+            else if (!string.IsNullOrEmpty(emUri.UserInfo))
+            {
+                errors.Add("Endpoint Manager URL must not contain embedded user credentials.");
+            }
+            else if (!EndpointValidator.TryValidateFqdn(emUri.DnsSafeHost, out var emHostErr))
+            {
+                errors.Add($"Endpoint Manager URL host: {emHostErr}");
+            }
         }
 
         return errors;

@@ -6,6 +6,7 @@ using Workbench.Contracts.Config;
 using Workbench.Contracts.Models;
 using Workbench.Contracts.Serialization;
 using Workbench.Core.Logging;
+using Workbench.Core.Security;
 
 namespace Workbench.Core.Config;
 
@@ -196,7 +197,7 @@ public sealed class ConfigManager : IDisposable
             throw new UnauthorizedAccessException("Only Lead Admins are authorized to roll back core-security.json.");
         }
 
-        var fullBackupPath = Path.GetFullPath(backupFilePath);
+        var fullBackupPath = PathSafetyValidator.EnsureSafeLocalPath(backupFilePath, _backupDirectory);
         if (!File.Exists(fullBackupPath))
         {
             throw new FileNotFoundException("Backup file was not found.", fullBackupPath);
@@ -228,7 +229,7 @@ public sealed class ConfigManager : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var filePath = GetConfigPath(tier);
+        var filePath = PathSafetyValidator.EnsureSafeLocalPath(GetConfigPath(tier), _configDirectory);
         await _ioLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -299,7 +300,7 @@ public sealed class ConfigManager : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var targetPath = GetConfigPath(tier);
+        var targetPath = PathSafetyValidator.EnsureSafeLocalPath(GetConfigPath(tier), _configDirectory);
         var sidecarPath = GetSidecarHashPath(targetPath);
         string? tempPath = null;
 

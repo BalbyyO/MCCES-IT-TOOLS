@@ -169,6 +169,9 @@ function Invoke-SearchLease {
 
     $scopeId = (Get-ObjectField -InputObject $Item -Names @('ScopeId')).Trim()
     $query = (Get-ObjectField -InputObject $Item -Names @('Query', 'SearchText', 'HostName', 'MacAddress', 'IpAddress')).Trim()
+    if ($query -notmatch '^[A-Za-z0-9._\-\*:%]{0,128}$') {
+        return Format-DhcpStepResult -StepName 'SearchLeases' -Success $false -Status 'ValidationFailed' -EventId 7099 -Severity 'Error' -Message "DHCP search query contains disallowed characters (allowed: letters, digits, . _ - * : %; max 128)." -Target $query
+    }
     $normalizedQueryMac = $query.Replace(':', '').Replace('-', '').Replace('.', '').ToUpperInvariant()
 
     $scopes = @(if (-not [string]::IsNullOrWhiteSpace($scopeId)) {
@@ -519,7 +522,8 @@ function Test-SafeIpv4 {
 
 function Connect-DhcpCimSession {
     param([string]$ComputerName)
-    return New-CimSession -ComputerName $ComputerName -OperationTimeoutSec 15 -ErrorAction Stop
+    $sessionOption = New-CimSessionOption -Protocol Wsman
+    return New-CimSession -ComputerName $ComputerName -Authentication Kerberos -SessionOption $sessionOption -OperationTimeoutSec 15 -ErrorAction Stop
 }
 
 function Resolve-DhcpServerFqdn {

@@ -184,12 +184,13 @@ public sealed partial class DpapiSecretProtector : ISecretProtector
         byte[]? optionalEntropy = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        if (!File.Exists(filePath))
+        var safePath = PathSafetyValidator.EnsureSafeLocalPath(filePath);
+        if (!File.Exists(safePath))
         {
-            throw new FileNotFoundException("Encrypted secret file not found.", filePath);
+            throw new FileNotFoundException("Encrypted secret file not found.", safePath);
         }
 
-        var protectedBytes = File.ReadAllBytes(filePath);
+        var protectedBytes = File.ReadAllBytes(safePath);
         var effectiveMode = mode == SecretProtectionMode.Auto
             ? DetectProtectionMode(protectedBytes)
             : mode;

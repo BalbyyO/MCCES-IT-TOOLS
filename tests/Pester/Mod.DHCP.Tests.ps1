@@ -4,9 +4,9 @@ BeforeAll {
     $script:ModuleRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..\plugins\Mod.DHCP')
     $script:ManifestPath = Join-Path $script:ModuleRoot 'Mod.DHCP.psd1'
 
-    foreach ($cmd in @('New-CimSession', 'Remove-CimSession', 'Get-DhcpServerv4Scope', 'Get-DhcpServerv4ScopeStatistics', 'Get-DhcpServerv4OptionValue', 'Get-DhcpServerv4Lease', 'Add-DhcpServerv4Reservation', 'Remove-DhcpServerv4Reservation', 'Remove-DhcpServerv4Lease', 'Invoke-DhcpServerv4FailoverReplication')) {
+    foreach ($cmd in @('New-CimSessionOption', 'New-CimSession', 'Remove-CimSession', 'Get-DhcpServerv4Scope', 'Get-DhcpServerv4ScopeStatistics', 'Get-DhcpServerv4OptionValue', 'Get-DhcpServerv4Lease', 'Add-DhcpServerv4Reservation', 'Remove-DhcpServerv4Reservation', 'Remove-DhcpServerv4Lease', 'Invoke-DhcpServerv4FailoverReplication')) {
         if (-not (Get-Command -Name $cmd -ErrorAction SilentlyContinue)) {
-            Set-Item -Path "function:global:$cmd" -Value { param($ComputerName, $OperationTimeoutSec, $CimSession, $ScopeId, $OptionId, $IPAddress, $ClientId, $Name, $Description, [switch]$BadLeases, [switch]$Force, [bool]$Confirm) }
+            Set-Item -Path "function:global:$cmd" -Value { param($ComputerName, $Authentication, $SessionOption, $Protocol, $OperationTimeoutSec, $CimSession, $ScopeId, $OptionId, $IPAddress, $ClientId, $Name, $Description, [switch]$BadLeases, [switch]$Force, [bool]$Confirm) }
         }
     }
 
@@ -29,8 +29,15 @@ Describe 'Mod.DHCP' {
                 DhcpServers = @('dhcp01.corp.example.local')
             }
         }
+        Mock -ModuleName Mod.DHCP New-CimSessionOption {
+            param($Protocol)
+            $Protocol | Should -Be 'Wsman'
+            return [Microsoft.Management.Infrastructure.Options.WSManSessionOptions]::new()
+        }
         Mock -ModuleName Mod.DHCP New-CimSession {
-            param($ComputerName, $OperationTimeoutSec)
+            param($ComputerName, $Authentication, $SessionOption, $OperationTimeoutSec)
+            $Authentication | Should -Be 'Kerberos'
+            $SessionOption | Should -BeOfType [Microsoft.Management.Infrastructure.Options.WSManSessionOptions]
             $OperationTimeoutSec | Should -Be 15
             return [Microsoft.Management.Infrastructure.CimSession]::Create($ComputerName)
         }
