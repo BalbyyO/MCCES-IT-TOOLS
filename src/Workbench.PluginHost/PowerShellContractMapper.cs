@@ -26,7 +26,7 @@ internal static class PowerShellContractMapper
         {
             Id = GetString(map, "Id", fallbackId),
             Name = GetString(map, "Name", fallbackId),
-            Version = GetString(map, "Version", "1.0.1"),
+            Version = GetString(map, "Version", "2.0.1"),
             Description = GetString(map, "Description", string.Empty),
             Author = GetString(map, "Author", string.Empty),
             Category = GetString(map, "Category", "General"),
@@ -34,7 +34,8 @@ internal static class PowerShellContractMapper
             ManifestPath = manifestPath,
             RequiresElevation = GetBool(map, "RequiresElevation", false),
             RequiredRoles = GetStringList(map, "RequiredRoles"),
-            SupportedActions = GetStringList(map, "SupportedActions")
+            SupportedActions = GetStringList(map, "SupportedActions"),
+            Capabilities = GetStringList(map, "Capabilities")
         };
     }
 

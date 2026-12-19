@@ -92,18 +92,34 @@ public static class IdentityFormatter
     }
 
     /// <summary>
-    /// Builds a DoD UPN: <c>{EDIPI}117274@mil</c> for Active/Reserve or <c>{EDIPI}117272@mil</c> for Civilian.
+    /// Builds a UPN based on <see cref="NamingRulesConfig.UpnFormatMode"/>:
+    /// <c>DodAffiliationCode</c> (<c>{EDIPI}{117274|117272}@{UpnDomain}</c>) or
+    /// <c>EnterpriseEmployeeId</c> (<c>{EmployeeID}@{UpnDomain}</c>).
     /// </summary>
     public static string FormatUpn(string edipi, PersonnelComponent component, NamingRulesConfig? rules = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(edipi);
-        var cleanEdipi = edipi.Trim();
-        if (cleanEdipi.Length != 10 || !cleanEdipi.All(char.IsAsciiDigit))
+        var cleanId = edipi.Trim();
+        var cfg = rules ?? DefaultRules;
+        var domain = string.IsNullOrWhiteSpace(cfg.UpnDomain)
+            ? (string.Equals(cfg.UpnFormatMode, "EnterpriseEmployeeId", StringComparison.OrdinalIgnoreCase) ? "corp.example.local" : "mil")
+            : cfg.UpnDomain.Trim().TrimStart('@');
+
+        if (string.Equals(cfg.UpnFormatMode, "EnterpriseEmployeeId", StringComparison.OrdinalIgnoreCase))
+        {
+            if (cleanId.Length is < 3 or > 32 || !cleanId.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-'))
+            {
+                throw new ArgumentException("Employee ID must be 3-32 alphanumeric characters (., _, - allowed).", nameof(edipi));
+            }
+
+            return $"{cleanId}@{domain}";
+        }
+
+        if (cleanEdipiIsInvalid(cleanId))
         {
             throw new ArgumentException("EDIPI must be exactly 10 ASCII digits.", nameof(edipi));
         }
 
-        var cfg = rules ?? DefaultRules;
         var affiliationCode = component switch
         {
             PersonnelComponent.Active or PersonnelComponent.Reserve => cfg.ActiveReserveAffiliationCode,
@@ -111,9 +127,11 @@ public static class IdentityFormatter
             _ => throw new ArgumentOutOfRangeException(nameof(component))
         };
 
-        var domain = string.IsNullOrWhiteSpace(cfg.UpnDomain) ? "mil" : cfg.UpnDomain.Trim().TrimStart('@');
-        return $"{cleanEdipi}{affiliationCode}@{domain}";
+        return $"{cleanId}{affiliationCode}@{domain}";
     }
+
+    private static bool cleanEdipiIsInvalid(string cleanId)
+        => cleanId.Length != 10 || !cleanId.All(char.IsAsciiDigit);
 
     /// <summary>
     /// Builds a sanitized lowercase <c>sAMAccountName</c> (<c>{first}.{last}</c>, max 20 chars)

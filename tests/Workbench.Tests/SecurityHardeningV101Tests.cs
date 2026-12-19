@@ -22,6 +22,7 @@ public sealed class SecurityHardeningV101Tests : IDisposable
 
     [Theory]
     [InlineData("dc01.corp.example.mil", true)]
+    [InlineData("dc01.corp.example.local", true)]
     [InlineData("cucm-pub01.corp.example.mil", true)]
     [InlineData("127.0.0.1", false)]
     [InlineData("169.254.169.254", false)]

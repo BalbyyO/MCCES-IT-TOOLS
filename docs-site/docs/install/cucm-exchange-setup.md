@@ -16,12 +16,12 @@ MCCES-IT-TOOLS automates mailbox provisioning (`Mod.Exchange`) and Jabber/8811 p
 
 ### Configuration Requirements
 
-1. Set `environment.exchangeEndpointFqdn` in `core-security.json` (e.g., `exch01.corp.example.mil`) and confirm `"requireValidTlsCert": true`.
-2. Ensure WinRM HTTPS or Kerberos PowerShell remoting is enabled on the Exchange Client Access role and the operator group (`CORP\SG-MCCES-IT-Operators`) holds RBAC permissions for `Mail Recipients` (`Enable-Mailbox`, `Disable-Mailbox`, `Get-Mailbox`) and `Distribution Groups` (`Add-DistributionGroupMember`).
+1. Set `environment.exchangeEndpointFqdn` in `core-security.json` (e.g., `exch01.corp.example.local`) and confirm `"requireValidTlsCert": true`.
+2. Ensure WinRM HTTPS or Kerberos PowerShell remoting is enabled on the Exchange Client Access role and the operator group (`CORP\SG-IT-Tier2Operators`) holds RBAC permissions for `Mail Recipients` (`Enable-Mailbox`, `Disable-Mailbox`, `Get-Mailbox`) and `Distribution Groups` (`Add-DistributionGroupMember`).
 3. Verify connectivity from an operator RDP session on the Jump Box:
    ```powershell
    $s = New-PSSession -ConfigurationName Microsoft.Exchange `
-       -ConnectionUri 'http://exch01.corp.example.mil/PowerShell/' `
+       -ConnectionUri 'http://exch01.corp.example.local/PowerShell/' `
        -Authentication Kerberos
    Import-PSSession $s -CommandName Get-Mailbox -AllowClobber
    Remove-PSSession $s
@@ -55,7 +55,7 @@ Run `build/Protect-CucmSecret.ps1` **interactively once as a Lead Admin on the J
 
 ```powershell
 pwsh -NoProfile -File .\build\Protect-CucmSecret.ps1 `
-    -ItAdminsGroup 'CORP\SG-MCCES-IT-Operators' `
+    -ItAdminsGroup 'CORP\SG-IT-Tier2Operators' `
     -Username 'svc-mcces-it-axl' `
     -OutputPath 'C:\ProgramData\MCCES-IT-TOOLS\Secrets\cucm-axl.dpapi'
 ```

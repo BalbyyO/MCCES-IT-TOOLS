@@ -4,6 +4,7 @@ using Workbench.App.Mvvm;
 using Workbench.App.Services;
 using Workbench.Contracts.Config;
 using Workbench.Core.Config;
+using Workbench.Core.Topology;
 using Workbench.Core.Validation;
 
 namespace Workbench.App.ViewModels;
@@ -13,6 +14,13 @@ public sealed class EditableCourseItem : ObservableObject
     private string _courseCode = string.Empty;
     private string _displayName = string.Empty;
     private string _targetUserOuDn = string.Empty;
+    private Guid? _targetUserOuGuid;
+    private string _targetUserOuHealth = "UNKNOWN";
+    private string _targetUserOuDriftedDn = string.Empty;
+    private bool _enableDynamicChildOus = true;
+    private string _offboardingTargetOuDn = string.Empty;
+    private Guid? _offboardingTargetOuGuid;
+    private string _offboardingTargetOuHealth = "UNKNOWN";
     private string _defaultSecurityGroupsCsv = string.Empty;
     private string _homeDriveBaseUnc = string.Empty;
     private int _defaultAccountExpirationDays = 90;
@@ -20,7 +28,27 @@ public sealed class EditableCourseItem : ObservableObject
     public string CourseCode { get => _courseCode; set => SetProperty(ref _courseCode, value); }
     public string DisplayName { get => _displayName; set => SetProperty(ref _displayName, value); }
     public string TargetUserOuDn { get => _targetUserOuDn; set => SetProperty(ref _targetUserOuDn, value); }
-    public string DefaultSecurityGroupsCsv { get => _defaultSecurityGroupsCsv; set => SetProperty(ref _defaultSecurityGroupsCsv, value); }
+    public Guid? TargetUserOuGuid { get => _targetUserOuGuid; set => SetProperty(ref _targetUserOuGuid, value); }
+    public string TargetUserOuHealth { get => _targetUserOuHealth; set => SetProperty(ref _targetUserOuHealth, value); }
+    public string TargetUserOuDriftedDn { get => _targetUserOuDriftedDn; set { if (SetProperty(ref _targetUserOuDriftedDn, value)) OnPropertyChanged(nameof(HasOuPathDrift)); } }
+    public bool HasOuPathDrift => !string.IsNullOrWhiteSpace(TargetUserOuDriftedDn);
+    public bool EnableDynamicChildOus { get => _enableDynamicChildOus; set => SetProperty(ref _enableDynamicChildOus, value); }
+    public string OffboardingTargetOuDn { get => _offboardingTargetOuDn; set => SetProperty(ref _offboardingTargetOuDn, value); }
+    public Guid? OffboardingTargetOuGuid { get => _offboardingTargetOuGuid; set => SetProperty(ref _offboardingTargetOuGuid, value); }
+    public string OffboardingTargetOuHealth { get => _offboardingTargetOuHealth; set => SetProperty(ref _offboardingTargetOuHealth, value); }
+    public string DefaultSecurityGroupsCsv
+    {
+        get => _defaultSecurityGroupsCsv;
+        set
+        {
+            if (SetProperty(ref _defaultSecurityGroupsCsv, value))
+            {
+                OnPropertyChanged(nameof(SecurityGroupChips));
+            }
+        }
+    }
+    public IReadOnlyList<string> SecurityGroupChips =>
+        DefaultSecurityGroupsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     public string HomeDriveBaseUnc { get => _homeDriveBaseUnc; set => SetProperty(ref _homeDriveBaseUnc, value); }
     public int DefaultAccountExpirationDays { get => _defaultAccountExpirationDays; set => SetProperty(ref _defaultAccountExpirationDays, value); }
 
@@ -29,6 +57,10 @@ public sealed class EditableCourseItem : ObservableObject
         CourseCode = CourseCode.Trim(),
         DisplayName = DisplayName.Trim(),
         TargetUserOuDn = TargetUserOuDn.Trim(),
+        TargetUserOuGuid = TargetUserOuGuid,
+        EnableDynamicChildOus = EnableDynamicChildOus,
+        OffboardingTargetOuDn = string.IsNullOrWhiteSpace(OffboardingTargetOuDn) ? null : OffboardingTargetOuDn.Trim(),
+        OffboardingTargetOuGuid = OffboardingTargetOuGuid,
         DefaultSecurityGroups = DefaultSecurityGroupsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         HomeDriveBaseUnc = string.IsNullOrWhiteSpace(HomeDriveBaseUnc) ? null : HomeDriveBaseUnc.Trim(),
         DefaultAccountExpirationDays = DefaultAccountExpirationDays
@@ -39,6 +71,12 @@ public sealed class EditableCourseItem : ObservableObject
         CourseCode = c.CourseCode,
         DisplayName = c.DisplayName,
         TargetUserOuDn = c.TargetUserOuDn,
+        TargetUserOuGuid = c.TargetUserOuGuid,
+        TargetUserOuHealth = c.TargetUserOuGuid.HasValue ? "SYNCED" : "UNKNOWN",
+        EnableDynamicChildOus = c.EnableDynamicChildOus,
+        OffboardingTargetOuDn = c.OffboardingTargetOuDn ?? string.Empty,
+        OffboardingTargetOuGuid = c.OffboardingTargetOuGuid,
+        OffboardingTargetOuHealth = c.OffboardingTargetOuGuid.HasValue ? "SYNCED" : "UNKNOWN",
         DefaultSecurityGroupsCsv = string.Join(", ", c.DefaultSecurityGroups),
         HomeDriveBaseUnc = c.HomeDriveBaseUnc ?? string.Empty,
         DefaultAccountExpirationDays = c.DefaultAccountExpirationDays
@@ -51,6 +89,9 @@ public sealed class EditableRoomItem : ObservableObject
     private string _building = string.Empty;
     private string _sectionPrefix = string.Empty;
     private string _targetComputerOuDn = string.Empty;
+    private Guid? _targetComputerOuGuid;
+    private string _targetComputerOuHealth = "UNKNOWN";
+    private string _targetComputerOuDriftedDn = string.Empty;
     private string _vlanName = string.Empty;
     private int _seatCapacity;
     private string _instructorPhoneMac = string.Empty;
@@ -60,6 +101,10 @@ public sealed class EditableRoomItem : ObservableObject
     public string Building { get => _building; set => SetProperty(ref _building, value); }
     public string SectionPrefix { get => _sectionPrefix; set => SetProperty(ref _sectionPrefix, value); }
     public string TargetComputerOuDn { get => _targetComputerOuDn; set => SetProperty(ref _targetComputerOuDn, value); }
+    public Guid? TargetComputerOuGuid { get => _targetComputerOuGuid; set => SetProperty(ref _targetComputerOuGuid, value); }
+    public string TargetComputerOuHealth { get => _targetComputerOuHealth; set => SetProperty(ref _targetComputerOuHealth, value); }
+    public string TargetComputerOuDriftedDn { get => _targetComputerOuDriftedDn; set { if (SetProperty(ref _targetComputerOuDriftedDn, value)) OnPropertyChanged(nameof(HasOuPathDrift)); } }
+    public bool HasOuPathDrift => !string.IsNullOrWhiteSpace(TargetComputerOuDriftedDn);
     public string VlanName { get => _vlanName; set => SetProperty(ref _vlanName, value); }
     public int SeatCapacity { get => _seatCapacity; set => SetProperty(ref _seatCapacity, value); }
     public string InstructorPhoneMac { get => _instructorPhoneMac; set => SetProperty(ref _instructorPhoneMac, value); }
@@ -71,6 +116,7 @@ public sealed class EditableRoomItem : ObservableObject
         Building = Building.Trim(),
         SectionPrefix = SectionPrefix.Trim(),
         TargetComputerOuDn = TargetComputerOuDn.Trim(),
+        TargetComputerOuGuid = TargetComputerOuGuid,
         VlanName = string.IsNullOrWhiteSpace(VlanName) ? null : VlanName.Trim(),
         SeatCapacity = SeatCapacity,
         InstructorPhoneMac = string.IsNullOrWhiteSpace(InstructorPhoneMac) ? null : InstructorPhoneMac.Trim(),
@@ -83,6 +129,8 @@ public sealed class EditableRoomItem : ObservableObject
         Building = r.Building,
         SectionPrefix = r.SectionPrefix,
         TargetComputerOuDn = r.TargetComputerOuDn,
+        TargetComputerOuGuid = r.TargetComputerOuGuid,
+        TargetComputerOuHealth = r.TargetComputerOuGuid.HasValue ? "SYNCED" : "UNKNOWN",
         VlanName = r.VlanName ?? string.Empty,
         SeatCapacity = r.SeatCapacity,
         InstructorPhoneMac = r.InstructorPhoneMac ?? string.Empty,
@@ -164,6 +212,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IAdBrowserService _adBrowserService;
     private readonly ActionConsoleViewModel _console;
     private readonly Action<CoreSecurityConfig, OperationalMappingsConfig>? _onConfigsApplied;
+    private readonly IAdTopologyService? _topologyService;
 
     private string? _coreSecurityHash;
     private string? _operationalMappingsHash;
@@ -176,6 +225,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private EditableInstructorItem? _selectedInstructor;
 
     // Naming & Vault Rules
+    private string _upnFormatMode = "DodAffiliationCode";
     private string _upnDomain = "mil";
     private string _activeReserveAffiliationCode = "117274";
     private string _civilianAffiliationCode = "117272";
@@ -192,6 +242,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     private string _domainNetBios = string.Empty;
     private string _siteCode = string.Empty;
     private string _domainControllersCsv = string.Empty;
+    private string _dnsServersCsv = string.Empty;
+    private string _dhcpServersCsv = string.Empty;
+    private bool _endpointManagerEnabled;
+    private string _endpointManagerProviderName = "None";
+    private string _endpointManagerUrl = string.Empty;
+    private string _rbacLapsDecryptCsv = string.Empty;
+    private string _rbacDhcpWriteCsv = string.Empty;
+    private string _rbacCreateSubOuCsv = string.Empty;
+    private string _rbacBitLockerPinResetCsv = string.Empty;
+    private string _driftSummary = "AD topology health not yet checked.";
     private string _allowedThumbprintsCsv = string.Empty;
     private bool _requireAuthenticodeForPlugins = true;
     private bool _requireTimestampOnSignature;
@@ -217,13 +277,17 @@ public sealed partial class SettingsViewModel : ObservableObject
         IUserSessionContext sessionContext,
         IAdBrowserService adBrowserService,
         ActionConsoleViewModel console,
-        Action<CoreSecurityConfig, OperationalMappingsConfig>? onConfigsApplied = null)
+        Action<CoreSecurityConfig, OperationalMappingsConfig>? onConfigsApplied = null,
+        IAdTopologyService? topologyService = null)
     {
         _configManager = configManager ?? throw new ArgumentNullException(nameof(configManager));
         _sessionContext = sessionContext ?? throw new ArgumentNullException(nameof(sessionContext));
         _adBrowserService = adBrowserService ?? throw new ArgumentNullException(nameof(adBrowserService));
         _console = console ?? throw new ArgumentNullException(nameof(console));
         _onConfigsApplied = onConfigsApplied;
+        _topologyService = topologyService;
+        SyncAdHealthCommand = new AsyncRelayCommand(SyncAdHealthAsync, () => !IsBusy);
+        AcceptUpdatedPathCommand = new RelayCommand(AcceptDriftedPaths, () => Courses.Any(c => c.HasOuPathDrift) || Rooms.Any(r => r.HasOuPathDrift));
 
         AddCourseCommand = new RelayCommand(() =>
         {
@@ -337,6 +401,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    public IReadOnlyList<string> AvailableUpnFormatModes { get; } = ["EnterpriseEmployeeId", "DodAffiliationCode"];
+
+    public string UpnFormatMode
+    {
+        get => _upnFormatMode;
+        set { if (SetProperty(ref _upnFormatMode, value)) NotifyNamingPreviewChanged(); }
+    }
+
     // Naming & Vault Rules
     public string UpnDomain
     {
@@ -399,8 +471,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     // Live Naming Preview Card
-    public string SampleActiveUpn => SafePreview(() => IdentityFormatter.FormatUpn("1234567890", PersonnelComponent.Active, BuildNamingRules()));
-    public string SampleCivilianUpn => SafePreview(() => IdentityFormatter.FormatUpn("1234567890", PersonnelComponent.Civilian, BuildNamingRules()));
+    public string SampleActiveUpn => SafePreview(() =>
+        string.Equals(UpnFormatMode, "EnterpriseEmployeeId", StringComparison.OrdinalIgnoreCase)
+            ? IdentityFormatter.FormatUpn("EMP1042", PersonnelComponent.Active, BuildNamingRules())
+            : IdentityFormatter.FormatUpn("1234567890", PersonnelComponent.Active, BuildNamingRules()));
+    public string SampleCivilianUpn => SafePreview(() =>
+        string.Equals(UpnFormatMode, "EnterpriseEmployeeId", StringComparison.OrdinalIgnoreCase)
+            ? IdentityFormatter.FormatUpn("EMP2048", PersonnelComponent.Civilian, BuildNamingRules())
+            : IdentityFormatter.FormatUpn("1234567890", PersonnelComponent.Civilian, BuildNamingRules()));
     public string SampleSamAccountName => SafePreview(() => IdentityFormatter.FormatSamAccountName("Christopher", "O'Connor-Anderson", (Func<string, bool>?)null, BuildNamingRules()));
     public string SampleDisplayName => SafePreview(() => IdentityFormatter.FormatDisplayName("O'CONNOR", "SSgt", "CHRISTOPHER"));
     public string SampleComputerName => SafePreview(() => IdentityFormatter.FormatComputerName("LAB101", "PF-001928-8F9A", BuildNamingRules()));
@@ -410,6 +488,18 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string DomainNetBios { get => _domainNetBios; set => SetProperty(ref _domainNetBios, value); }
     public string SiteCode { get => _siteCode; set => SetProperty(ref _siteCode, value); }
     public string DomainControllersCsv { get => _domainControllersCsv; set => SetProperty(ref _domainControllersCsv, value); }
+    public string DnsServersCsv { get => _dnsServersCsv; set => SetProperty(ref _dnsServersCsv, value); }
+    public string DhcpServersCsv { get => _dhcpServersCsv; set => SetProperty(ref _dhcpServersCsv, value); }
+    public bool EndpointManagerEnabled { get => _endpointManagerEnabled; set => SetProperty(ref _endpointManagerEnabled, value); }
+    public string EndpointManagerProviderName { get => _endpointManagerProviderName; set => SetProperty(ref _endpointManagerProviderName, value); }
+    public string EndpointManagerUrl { get => _endpointManagerUrl; set => SetProperty(ref _endpointManagerUrl, value); }
+    public string RbacLapsDecryptCsv { get => _rbacLapsDecryptCsv; set => SetProperty(ref _rbacLapsDecryptCsv, value); }
+    public string RbacDhcpWriteCsv { get => _rbacDhcpWriteCsv; set => SetProperty(ref _rbacDhcpWriteCsv, value); }
+    public string RbacCreateSubOuCsv { get => _rbacCreateSubOuCsv; set => SetProperty(ref _rbacCreateSubOuCsv, value); }
+    public string RbacBitLockerPinResetCsv { get => _rbacBitLockerPinResetCsv; set => SetProperty(ref _rbacBitLockerPinResetCsv, value); }
+    public string DriftSummary { get => _driftSummary; private set => SetProperty(ref _driftSummary, value); }
+    public AsyncRelayCommand SyncAdHealthCommand { get; }
+    public RelayCommand AcceptUpdatedPathCommand { get; }
     public string AllowedThumbprintsCsv { get => _allowedThumbprintsCsv; set => SetProperty(ref _allowedThumbprintsCsv, value); }
     public bool RequireAuthenticodeForPlugins { get => _requireAuthenticodeForPlugins; set => SetProperty(ref _requireAuthenticodeForPlugins, value); }
     public bool RequireTimestampOnSignature { get => _requireTimestampOnSignature; set => SetProperty(ref _requireTimestampOnSignature, value); }
@@ -695,6 +785,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        ValidationErrors.Clear();
+        OnPropertyChanged(nameof(HasValidationErrors));
+
         IsBusy = true;
         try
         {
@@ -868,6 +961,39 @@ public sealed partial class SettingsViewModel : ObservableObject
             errors.Add($"CUCM Endpoint FQDN: {cucmErr}");
         }
 
+        foreach (var dns in DnsServersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!EndpointValidator.TryValidateFqdn(dns, out var dnsErr))
+            {
+                errors.Add($"DNS Server '{dns}': {dnsErr}");
+            }
+        }
+
+        foreach (var dhcp in DhcpServersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!EndpointValidator.TryValidateFqdn(dhcp, out var dhcpErr))
+            {
+                errors.Add($"DHCP Server '{dhcp}': {dhcpErr}");
+            }
+        }
+
+        if (EndpointManagerEnabled || !string.IsNullOrWhiteSpace(EndpointManagerUrl))
+        {
+            if (!Uri.TryCreate(EndpointManagerUrl.Trim(), UriKind.Absolute, out var emUri) ||
+                !string.Equals(emUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add("Endpoint Manager URL must be an absolute https:// URL.");
+            }
+            else if (!string.IsNullOrEmpty(emUri.UserInfo))
+            {
+                errors.Add("Endpoint Manager URL must not contain embedded user credentials.");
+            }
+            else if (!EndpointValidator.TryValidateFqdn(emUri.DnsSafeHost, out var emHostErr))
+            {
+                errors.Add($"Endpoint Manager URL host: {emHostErr}");
+            }
+        }
+
         return errors;
     }
 
@@ -900,12 +1026,115 @@ public sealed partial class SettingsViewModel : ObservableObject
         _console.AppendEntry(res.Success ? "OK" : "FAIL", res.Success ? 1001 : 2050, "TestCucmConnection", CucmEndpointFqdn, res.Summary);
     }
 
+    public async Task SyncAdHealthAsync()
+    {
+        if (_topologyService is null)
+        {
+            DriftSummary = "AD Topology service unavailable in this session.";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var dc = DomainControllersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+            var results = await _topologyService.SyncAdHealthAsync(BuildOperationalMappingsConfig(), dc);
+            var driftCount = 0;
+            var missingCount = 0;
+
+            foreach (var r in results)
+            {
+                var statusLabel = r.Reference.HealthStatus switch
+                {
+                    AdReferenceHealthStatus.Synced => "SYNCED",
+                    AdReferenceHealthStatus.PathDrift => "PATH DRIFT",
+                    AdReferenceHealthStatus.Missing => "MISSING",
+                    _ => "UNKNOWN"
+                };
+
+                if (r.Reference.HealthStatus == AdReferenceHealthStatus.PathDrift)
+                {
+                    driftCount++;
+                    _console.AppendEntry("WARN", 1040, "SyncAdHealth", r.EntityLabel, r.Message);
+                }
+                else if (r.Reference.HealthStatus == AdReferenceHealthStatus.Missing)
+                {
+                    missingCount++;
+                    _console.AppendEntry("FAIL", 1040, "SyncAdHealth", r.EntityLabel, r.Message);
+                }
+
+                var course = Courses.FirstOrDefault(c => string.Equals(c.CourseCode, r.EntityLabel, StringComparison.OrdinalIgnoreCase));
+                if (course is not null && r.EntityKind == "CourseUserOu")
+                {
+                    course.TargetUserOuHealth = statusLabel;
+                    course.TargetUserOuDriftedDn = r.Reference.HealthStatus == AdReferenceHealthStatus.PathDrift
+                        ? r.Reference.DistinguishedName
+                        : string.Empty;
+                    course.TargetUserOuGuid ??= r.Reference.ObjectGuid;
+                }
+
+                var room = Rooms.FirstOrDefault(rm => string.Equals(rm.RoomCode, r.EntityLabel, StringComparison.OrdinalIgnoreCase));
+                if (room is not null && r.EntityKind == "RoomComputerOu")
+                {
+                    room.TargetComputerOuHealth = statusLabel;
+                    room.TargetComputerOuDriftedDn = r.Reference.HealthStatus == AdReferenceHealthStatus.PathDrift
+                        ? r.Reference.DistinguishedName
+                        : string.Empty;
+                    room.TargetComputerOuGuid ??= r.Reference.ObjectGuid;
+                }
+            }
+
+            DriftSummary = $"AD Health Sync complete: {results.Count} reference(s) checked, {driftCount} path drift, {missingCount} missing.";
+            AcceptUpdatedPathCommand.NotifyCanExecuteChanged();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public void AcceptDriftedPaths()
+    {
+        var accepted = 0;
+        foreach (var c in Courses.Where(c => c.HasOuPathDrift))
+        {
+            c.TargetUserOuDn = c.TargetUserOuDriftedDn;
+            c.TargetUserOuDriftedDn = string.Empty;
+            c.TargetUserOuHealth = "SYNCED";
+            accepted++;
+        }
+        foreach (var r in Rooms.Where(r => r.HasOuPathDrift))
+        {
+            r.TargetComputerOuDn = r.TargetComputerOuDriftedDn;
+            r.TargetComputerOuDriftedDn = string.Empty;
+            r.TargetComputerOuHealth = "SYNCED";
+            accepted++;
+        }
+        DriftSummary = accepted > 0
+            ? $"Accepted {accepted} updated AD path(s). Click 'Save Operational Mappings' to persist."
+            : "No drifted AD paths to accept.";
+        if (accepted > 0)
+        {
+            _console.AppendEntry("OK", 1041, "AcceptUpdatedPath", "ADTopology", DriftSummary);
+        }
+        AcceptUpdatedPathCommand.NotifyCanExecuteChanged();
+    }
+
     private void LoadCoreSecurityIntoFields(CoreSecurityConfig cfg)
     {
         DomainFqdn = cfg.Environment.DomainFqdn;
         DomainNetBios = cfg.Environment.DomainNetBios;
         SiteCode = cfg.Environment.SiteCode;
         DomainControllersCsv = string.Join(", ", cfg.Environment.DomainControllers);
+        DnsServersCsv = string.Join(", ", cfg.Environment.DnsServers);
+        DhcpServersCsv = string.Join(", ", cfg.Environment.DhcpServers);
+        EndpointManagerEnabled = cfg.Environment.EndpointManagerBitLockerSource?.Enabled ?? false;
+        EndpointManagerProviderName = cfg.Environment.EndpointManagerBitLockerSource?.ProviderName ?? "None";
+        EndpointManagerUrl = cfg.Environment.EndpointManagerBitLockerSource?.EndpointUrl ?? string.Empty;
+        RbacLapsDecryptCsv = string.Join(", ", cfg.Rbac.Matrix.LapsDecrypt);
+        RbacDhcpWriteCsv = string.Join(", ", cfg.Rbac.Matrix.DhcpWrite);
+        RbacCreateSubOuCsv = string.Join(", ", cfg.Rbac.Matrix.CreateSubOu);
+        RbacBitLockerPinResetCsv = string.Join(", ", cfg.Rbac.Matrix.BitLockerPinReset);
         AllowedThumbprintsCsv = string.Join(", ", cfg.Environment.AllowedCodeSigningThumbprints);
         RequireAuthenticodeForPlugins = cfg.Environment.RequireAuthenticodeForPlugins;
         RequireTimestampOnSignature = cfg.Environment.RequireTimestampOnSignature;
@@ -950,6 +1179,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
         SelectedInstructor = Instructors.FirstOrDefault();
 
+        UpnFormatMode = string.IsNullOrWhiteSpace(cfg.NamingRules.UpnFormatMode) ? "DodAffiliationCode" : cfg.NamingRules.UpnFormatMode;
         UpnDomain = cfg.NamingRules.UpnDomain;
         ActiveReserveAffiliationCode = cfg.NamingRules.ActiveReserveAffiliationCode;
         CivilianAffiliationCode = cfg.NamingRules.CivilianAffiliationCode;
@@ -981,6 +1211,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private NamingRulesConfig BuildNamingRules() => new()
     {
+        UpnFormatMode = string.IsNullOrWhiteSpace(UpnFormatMode) ? "DodAffiliationCode" : UpnFormatMode.Trim(),
         UpnDomain = string.IsNullOrWhiteSpace(UpnDomain) ? "mil" : UpnDomain.Trim(),
         ActiveReserveAffiliationCode = string.IsNullOrWhiteSpace(ActiveReserveAffiliationCode) ? "117274" : ActiveReserveAffiliationCode.Trim(),
         CivilianAffiliationCode = string.IsNullOrWhiteSpace(CivilianAffiliationCode) ? "117272" : CivilianAffiliationCode.Trim(),
@@ -1024,6 +1255,14 @@ public sealed partial class SettingsViewModel : ObservableObject
                 DomainNetBios = DomainNetBios.Trim(),
                 SiteCode = SiteCode.Trim(),
                 DomainControllers = DomainControllersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                DnsServers = DnsServersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                DhcpServers = DhcpServersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                EndpointManagerBitLockerSource = new EndpointManagerBitLockerSourceConfig
+                {
+                    Enabled = EndpointManagerEnabled,
+                    ProviderName = string.IsNullOrWhiteSpace(EndpointManagerProviderName) ? "None" : EndpointManagerProviderName.Trim(),
+                    EndpointUrl = EndpointManagerUrl.Trim()
+                },
                 AllowedCodeSigningThumbprints = AllowedThumbprintsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
                 RequireAuthenticodeForPlugins = RequireAuthenticodeForPlugins,
                 RequireTimestampOnSignature = RequireTimestampOnSignature,
@@ -1035,7 +1274,14 @@ public sealed partial class SettingsViewModel : ObservableObject
             {
                 LeadAdminGroupName = LeadAdminGroupName.Trim(),
                 LeadAdminGroups = leadGroups,
-                ItAdminGroups = ItAdminGroupsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                ItAdminGroups = ItAdminGroupsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                Matrix = _loadedSecurityConfig.Rbac.Matrix with
+                {
+                    LapsDecrypt = RbacLapsDecryptCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                    DhcpWrite = RbacDhcpWriteCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                    CreateSubOu = RbacCreateSubOuCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                    BitLockerPinReset = RbacBitLockerPinResetCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                }
             },
             ConfigRetention = _loadedSecurityConfig.ConfigRetention with
             {

@@ -1,139 +1,39 @@
 ---
-id: configuration-schema
-title: JSON Configuration Schemas
+title: JSON Configuration Schemas (v2.0)
 sidebar_position: 2
+description: Reference for Schema v2 core-security.json and operational-mappings.json including GUID references, Granular RBAC Matrix, and automatic v1 to v2 migration.
 ---
 
-# JSON Configuration Schemas
+# JSON Configuration Schemas (`SchemaVersion: "2.0"`)
 
-MCCES-IT-TOOLS stores configuration in two strictly separated UTF-8 JSON files under `C:\ProgramData\MCCES-IT-TOOLS\Config\`, each paired with a `.sha256` integrity sidecar.
+MCCES-IT-TOOLS stores configuration in two NTFS-separated JSON files under `config/`:
 
----
+1. **`core-security.json`** *(Lead Admins only)* — domain/DNS/DHCP/Exchange/CUCM endpoints, Authenticode thumbprints, Granular RBAC Matrix, audit/redaction rules, backup retention.
+2. **`operational-mappings.json`** *(IT Admins)* — UPN format mode, naming rules, Courses & OUs (with `ObjectGuid` + `DistinguishedName` + `OffboardingTargetOuDn`), Rooms & 8811 hardware, CUCM DN pools.
 
-## Tier 1: `core-security.json` (`CoreSecurityConfig`)
+## Automatic Non-Breaking `v1.0` → `v2.0` Migration
 
-Editable **only** by members of `rbac.leadAdminGroups` (`core-security.json` NTFS `Modify` restricted to Lead Admins).
+- `ConfigManager` accepts `"1.0"`, `"2.0"`, or integer `2` on `schemaVersion` via `LenientSchemaVersionConverter`.
+- Existing `v1.0.1` files migrate **in memory** during read-only loads so non-Lead operators **never** trigger NTFS write errors or Event ID `1036` out-of-band edit alarms.
+- When an authorized admin saves through **Settings & Mappings**, the previous `v1.0` file is backed up to `Config/Backups/` before the new `v2.0` JSON is written atomically.
 
-```json
-{
-  "schemaVersion": "1.0",
-  "environment": {
-    "domainFqdn": "corp.example.mil",
-    "domainNetBios": "CORP",
-    "siteCode": "LAB-SITE-01",
-    "domainControllers": [
-      "dc01.corp.example.mil",
-      "dc02.corp.example.mil"
-    ],
-    "allowedCodeSigningThumbprints": [
-      "A1B2C3D4E5F60123456789ABCDEF0123456789AB"
-    ],
-    "requireAuthenticodeForPlugins": true,
-    "requireTimestampOnSignature": false,
-    "cucmEndpointFqdn": "cucm01.corp.example.mil",
-    "cucmSecretFilePath": "C:\\ProgramData\\MCCES-IT-TOOLS\\Secrets\\cucm-axl.dpapi",
-    "cucmProtectionDescriptor": "SID=S-1-5-21-0000000000-0000000000-0000000000-512",
-    "exchangeEndpointFqdn": "exch01.corp.example.mil",
-    "requireValidTlsCert": true
-  },
-  "rbac": {
-    "leadAdminGroupName": "CORP\\SG-MCCES-IT-LeadAdmins",
-    "leadAdminGroups": [ "CORP\\SG-MCCES-IT-LeadAdmins" ],
-    "itAdminGroups": [ "CORP\\SG-MCCES-IT-Operators" ]
-  },
-  "audit": {
-    "logDirectory": "C:\\ProgramData\\MCCES-IT-TOOLS\\Logs",
-    "eventLogSource": "MCCES-IT-TOOLS",
-    "eventLogName": "Application",
-    "localTimeZoneId": "Pacific Standard Time",
-    "workHoursStart": "06:30:00",
-    "workHoursEnd": "18:00:00",
-    "workDays": [ "Monday", "Tuesday", "Wednesday", "Thursday", "Friday" ],
-    "redactedKeys": [
-      "password",
-      "authorization",
-      "recoveryPassword",
-      "msFVE-RecoveryPassword",
-      "msLAPS-Password",
-      "ms-Mcs-AdmPwd",
-      "secret",
-      "token"
-    ],
-    "windowsEventLogMirrorEventIds": [ 1001, 1010, 1035, 1036, 2015, 2050, 2055 ]
-  },
-  "configRetention": {
-    "maxBackupRevisions": 30,
-    "backupSubdirectory": "Backups"
-  }
-}
-```
+## Key Schema v2 Additions
 
-:::caution Critical Security Flags
-Never disable `requireAuthenticodeForPlugins` or `requireValidTlsCert` in production. Setting either flag to `false` creates a STIG finding and opens plugins/AXL traffic to tampering.
-:::
+### `core-security.json`
+- `environment.dnsServers[]` — FQDN-validated DNS servers (`dns01.corp.example.local`). Multi-label `.local` (`>= 3` labels) is supported; single-label `*.local`, `localhost`, and IP literals are blocked.
+- `environment.dhcpServers[]` — FQDN-validated DHCP servers (`dhcp01.corp.example.local`).
+- `environment.endpointManagerBitLockerSource` — optional pluggable future slot (`enabled`, `providerName`, `endpointUrl`).
+- `rbac.matrix` — granular group mappings for `coreSecurity`, `operationalMappings`, `bulkProvisioning`, `createSubOu`, `computerLifecycle`, `lapsDecrypt`, `bitLockerRecovery`, `bitLockerPinReset`, `gpoInspector`, `dnsExplorer`, `dhcpRead`, `dhcpWrite`, and `roomSwap`.
+- `audit.redactedKeys` — expanded to include `msLAPS-EncryptedPassword`, `msLAPS-EncryptedPasswordHistory`, `lapsPasswordHistory`, `pin`, `newPin`, `temporaryPin`, and `bitlockerPin`.
 
----
+### `operational-mappings.json`
+- `namingRules.upnFormatMode` — `"EnterpriseEmployeeId"` (`{EmployeeID}@{UpnDomain}`) or `"DodAffiliationCode"` (`{EDIPI}{117274|117272}@{UpnDomain}`).
+- `courses[].targetUserOuGuid` — immutable AD GUID used for `PATH DRIFT` detection.
+- `courses[].enableDynamicChildOus` — enables Tab 1 live nested cohort discovery (`default: true`).
+- `courses[].offboardingTargetOuDn` / `offboardingTargetOuGuid` — optional account move target during Class Teardown (`DisableUser`).
+- `courses[].defaultSecurityGroupRefs[]` — `{ objectGuid, distinguishedName, displayName, healthStatus }`.
+- `rooms[].targetComputerOuGuid` — immutable AD GUID for workstation OU drift tracking.
 
-## Tier 2: `operational-mappings.json` (`OperationalMappingsConfig`)
-
-Editable by both Lead Admins and standard IT Admins through Tab 5 (`Settings & Mappings`).
-
-```json
-{
-  "schemaVersion": "1.0",
-  "namingRules": {
-    "upnDomain": "mil",
-    "activeReserveCode": "117274",
-    "civilianCode": "117272",
-    "samMaxLength": 20,
-    "computerPattern": "{SECTION}-WKS-{SERIAL4}"
-  },
-  "cucm": {
-    "roomSwapMode": "DirectAxlSwap",
-    "triggerLdapSyncOnProvision": true,
-    "dnPools": [
-      {
-        "poolName": "Student-Jabber-Pool",
-        "startDn": 41000,
-        "endDn": 41499,
-        "routePartition": "PT_Internal"
-      }
-    ],
-    "instructors": [
-      {
-        "instructorId": "INST01",
-        "displayName": "Sgt Jordan Rivera",
-        "upn": "jordan.rivera@mil",
-        "extension": "42012",
-        "assignedRoomCode": "LAB101"
-      }
-    ]
-  },
-  "vaultRules": {
-    "clipboardClearSeconds": 30,
-    "requireReasonTicket": true
-  },
-  "courses": [
-    {
-      "courseCode": "CRSA",
-      "displayName": "CRSA - Network Operations",
-      "targetUserOuDn": "OU=CRSA,OU=Students,DC=corp,DC=example,DC=mil",
-      "defaultSecurityGroups": [ "GG-Students-CRSA", "GG-VDI-Access" ],
-      "exchangeDistributionGroup": "DL-CRSA-Students@corp.example.mil",
-      "defaultAccountExpirationDays": 90
-    }
-  ],
-  "rooms": [
-    {
-      "roomCode": "LAB101",
-      "building": "Bldg 1400",
-      "sectionPrefix": "CRSA",
-      "targetComputerOuDn": "OU=LAB101,OU=Workstations,DC=corp,DC=example,DC=mil",
-      "vlanName": "VLAN_101_STUDENTS",
-      "seatCapacity": 24,
-      "instructorPhoneMac": "SEP001122334455",
-      "currentInstructorName": "Sgt R. Taylor"
-    }
-  ]
-}
-```
+See sanitized starter files in the repository:
+- `config/core-security.template.json`
+- `config/operational-mappings.template.json`

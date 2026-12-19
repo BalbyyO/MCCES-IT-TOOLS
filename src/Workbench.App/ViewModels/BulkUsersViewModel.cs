@@ -6,6 +6,7 @@ using Workbench.Contracts.Config;
 using Workbench.Contracts.Models;
 using Workbench.Core.Import;
 using Workbench.Core.Orchestration;
+using Workbench.Core.Topology;
 using Workbench.Core.Validation;
 
 namespace Workbench.App.ViewModels;
@@ -47,8 +48,12 @@ public sealed class BulkUsersViewModel : ObservableObject
     private PluginManifest? _adUsersPlugin;
     private ClassTeardownOrchestrator? _teardownOrchestrator;
     private ClassTeardownPlugins _teardownPlugins = new();
+    private readonly IAdTopologyService? _topologyService;
 
     private CourseConfig? _selectedCourse;
+    private AdChildOuItem? _selectedChildOu;
+    private string _newSubOuName = string.Empty;
+    private string _subOuStatusMessage = string.Empty;
     private RoomConfig? _selectedRoom;
     private string _classId = string.Empty;
     private string _pastedRosterText = string.Empty;
@@ -71,7 +76,8 @@ public sealed class BulkUsersViewModel : ObservableObject
         ActionConsoleViewModel console,
         PluginManifest? adUsersPlugin = null,
         ClassTeardownOrchestrator? teardownOrchestrator = null,
-        ClassTeardownPlugins? teardownPlugins = null)
+        ClassTeardownPlugins? teardownPlugins = null,
+        IAdTopologyService? topologyService = null)
     {
         _mappings = mappings ?? throw new ArgumentNullException(nameof(mappings));
         _securityConfig = securityConfig ?? throw new ArgumentNullException(nameof(securityConfig));
@@ -82,10 +88,13 @@ public sealed class BulkUsersViewModel : ObservableObject
         _adUsersPlugin = adUsersPlugin;
         _teardownOrchestrator = teardownOrchestrator;
         _teardownPlugins = teardownPlugins ?? new ClassTeardownPlugins(AdUsersPlugin: adUsersPlugin);
+        _topologyService = topologyService;
 
         BrowseRosterFileCommand = new RelayCommand(BrowseAndImportRoster);
         ParsePastedRosterCommand = new RelayCommand(ParsePastedRoster);
         ClearRosterCommand = new RelayCommand(ClearRoster);
+        RefreshChildOusCommand = new AsyncRelayCommand(RefreshChildOusAsync, () => !IsBusy && SelectedCourse is not null);
+        CreateSubOuCommand = new AsyncRelayCommand(CreateSubOuAsync, () => !IsBusy && CanCreateSubOu && SelectedCourse is not null && !string.IsNullOrWhiteSpace(NewSubOuName));
         RunDryRunCommand = new AsyncRelayCommand(RunDryRunAsync, () => !IsBusy && (_loadedEntries.Count > 0 || _importErrors.Count > 0));
         ExecuteCommand = new AsyncRelayCommand(ExecuteProvisioningAsync, CanExecuteProvisioning);
         TeardownDryRunCommand = new AsyncRelayCommand(RunTeardownDryRunAsync, () => !IsBusy && _loadedEntries.Count > 0);
@@ -95,8 +104,20 @@ public sealed class BulkUsersViewModel : ObservableObject
     }
 
     public ObservableCollection<CourseConfig> Courses { get; } = [];
+    public ObservableCollection<AdChildOuItem> ChildOuOptions { get; } = [];
+    public ObservableCollection<string> CourseSecurityGroupChips { get; } = [];
     public ObservableCollection<RoomConfig> Rooms { get; } = [];
     public ObservableCollection<UserProvisionPreviewRow> PreviewRows { get; } = [];
+
+    public bool CanCreateSubOu => _sessionContext.IsMemberOfAnyGroup(
+        _securityConfig.Rbac.Matrix.CreateSubOu.Count > 0
+            ? _securityConfig.Rbac.Matrix.CreateSubOu
+            : _securityConfig.Rbac.LeadAdminGroups);
+
+    public string EffectiveTargetOuDn =>
+        !string.IsNullOrWhiteSpace(SelectedChildOu?.DistinguishedName)
+            ? SelectedChildOu.DistinguishedName
+            : SelectedCourse?.TargetUserOuDn ?? string.Empty;
 
     public CourseConfig? SelectedCourse
     {
@@ -105,9 +126,43 @@ public sealed class BulkUsersViewModel : ObservableObject
         {
             if (SetProperty(ref _selectedCourse, value))
             {
+                RebuildCourseDefaults();
+                RefreshChildOusCommand.NotifyCanExecuteChanged();
+                CreateSubOuCommand.NotifyCanExecuteChanged();
                 InvalidateDryRun();
             }
         }
+    }
+
+    public AdChildOuItem? SelectedChildOu
+    {
+        get => _selectedChildOu;
+        set
+        {
+            if (SetProperty(ref _selectedChildOu, value))
+            {
+                OnPropertyChanged(nameof(EffectiveTargetOuDn));
+                InvalidateDryRun();
+            }
+        }
+    }
+
+    public string NewSubOuName
+    {
+        get => _newSubOuName;
+        set
+        {
+            if (SetProperty(ref _newSubOuName, value))
+            {
+                CreateSubOuCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public string SubOuStatusMessage
+    {
+        get => _subOuStatusMessage;
+        private set => SetProperty(ref _subOuStatusMessage, value);
     }
 
     public RoomConfig? SelectedRoom
@@ -242,10 +297,89 @@ public sealed class BulkUsersViewModel : ObservableObject
     public RelayCommand BrowseRosterFileCommand { get; }
     public RelayCommand ParsePastedRosterCommand { get; }
     public RelayCommand ClearRosterCommand { get; }
+    public AsyncRelayCommand RefreshChildOusCommand { get; }
+    public AsyncRelayCommand CreateSubOuCommand { get; }
     public AsyncRelayCommand RunDryRunCommand { get; }
     public AsyncRelayCommand ExecuteCommand { get; }
     public AsyncRelayCommand TeardownDryRunCommand { get; }
     public AsyncRelayCommand ExecuteTeardownCommand { get; }
+
+    public async Task RefreshChildOusAsync()
+    {
+        if (SelectedCourse is null || string.IsNullOrWhiteSpace(SelectedCourse.TargetUserOuDn))
+        {
+            return;
+        }
+
+        if (_topologyService is null)
+        {
+            SubOuStatusMessage = "Live AD Topology service unavailable.";
+            return;
+        }
+
+        try
+        {
+            var dc = _securityConfig.Environment.DomainControllers.FirstOrDefault();
+            var children = await _topologyService.GetChildOusAsync(SelectedCourse.TargetUserOuDn, dc);
+            ChildOuOptions.Clear();
+            ChildOuOptions.Add(new AdChildOuItem("(Parent OU Root)", "(Parent OU Root)", SelectedCourse.TargetUserOuDn, SelectedCourse.TargetUserOuGuid));
+            foreach (var child in children)
+            {
+                ChildOuOptions.Add(child);
+            }
+
+            SelectedChildOu = ChildOuOptions.FirstOrDefault();
+            SubOuStatusMessage = $"Discovered {children.Count} nested child OU(s).";
+        }
+        catch (Exception ex)
+        {
+            SubOuStatusMessage = $"Child OU discovery failed: {ex.Message}";
+            _console.AppendEntry("WARN", 2050, "DiscoverChildOus", SelectedCourse.CourseCode, SubOuStatusMessage);
+        }
+    }
+
+    public async Task CreateSubOuAsync()
+    {
+        if (!CanCreateSubOu || SelectedCourse is null || _topologyService is null || string.IsNullOrWhiteSpace(NewSubOuName))
+        {
+            return;
+        }
+
+        try
+        {
+            var parentDn = EffectiveTargetOuDn;
+            var dc = _securityConfig.Environment.DomainControllers.FirstOrDefault();
+            var created = await _topologyService.CreateSubOuAsync(parentDn, NewSubOuName.Trim(), dc, CanCreateSubOu, _sessionContext.OperatorSam);
+            var item = new AdChildOuItem(created.DisplayName ?? NewSubOuName.Trim(), NewSubOuName.Trim(), created.DistinguishedName, created.ObjectGuid);
+            ChildOuOptions.Add(item);
+            SelectedChildOu = item;
+            SubOuStatusMessage = $"Created sub-OU '{created.DistinguishedName}'.";
+            _console.AppendEntry("OK", 2001, "CreateSubOu", item.Name, SubOuStatusMessage);
+            NewSubOuName = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            SubOuStatusMessage = $"Create Sub-OU failed: {ex.Message}";
+            _console.AppendEntry("FAIL", 2050, "CreateSubOu", NewSubOuName, SubOuStatusMessage);
+        }
+    }
+
+    private void RebuildCourseDefaults()
+    {
+        ChildOuOptions.Clear();
+        CourseSecurityGroupChips.Clear();
+        if (SelectedCourse is not null)
+        {
+            ChildOuOptions.Add(new AdChildOuItem("(Parent OU Root)", "(Parent OU Root)", SelectedCourse.TargetUserOuDn, SelectedCourse.TargetUserOuGuid));
+            foreach (var g in SelectedCourse.DefaultSecurityGroups)
+            {
+                CourseSecurityGroupChips.Add(g);
+            }
+        }
+        SelectedChildOu = ChildOuOptions.FirstOrDefault();
+        OnPropertyChanged(nameof(EffectiveTargetOuDn));
+        OnPropertyChanged(nameof(CanCreateSubOu));
+    }
 
     public void RefreshMappings(
         OperationalMappingsConfig mappings,
@@ -333,7 +467,7 @@ public sealed class BulkUsersViewModel : ObservableObject
         {
             PreviewRows.Clear();
             var reservedSams = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var targetOu = SelectedCourse?.TargetUserOuDn ?? string.Empty;
+            var targetOu = EffectiveTargetOuDn;
             var errors = 0;
             var collisions = 0;
 
@@ -364,7 +498,8 @@ public sealed class BulkUsersViewModel : ObservableObject
                         ["LastName"] = e.LastName,
                         ["Rank"] = e.Rank,
                         ["Component"] = e.Component.ToString(),
-                        ["CourseCode"] = SelectedCourse.CourseCode
+                        ["CourseCode"] = SelectedCourse.CourseCode,
+                        ["OrganizationalUnit"] = targetOu
                     }).ToList();
 
                     var stepResults = await _pluginService.RunPreFlightAsync(_adUsersPlugin, context, pluginItems, _mappings);
@@ -495,6 +630,7 @@ public sealed class BulkUsersViewModel : ObservableObject
                     ["Rank"] = e.Rank,
                     ["Component"] = e.Component.ToString(),
                     ["CourseCode"] = SelectedCourse?.CourseCode,
+                    ["OrganizationalUnit"] = EffectiveTargetOuDn,
                     ["RoomCode"] = SelectedRoom?.RoomCode,
                     ["ProvisionExchangeMailbox"] = ProvisionExchangeMailbox,
                     ["ProvisionCiscoJabberCsf"] = ProvisionCiscoJabberCsf

@@ -1,14 +1,14 @@
 # MCCES-IT-TOOLS
 
-[![Release](https://img.shields.io/badge/Release-v1.0.1-2563eb.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.0.1-2563eb.svg)](CHANGELOG.md)
 [![Deploy Docs](https://github.com/BalbyyO/MCCES-IT-TOOLS/actions/workflows/deploy-docs.yml/badge.svg)](https://github.com/BalbyyO/MCCES-IT-TOOLS/actions/workflows/deploy-docs.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![.NET 10 LTS](https://img.shields.io/badge/.NET-10.0--windows-512BD4.svg)](MCCES-IT-TOOLS.sln)
 [![PowerShell 7.6 LTS](https://img.shields.io/badge/PowerShell-7.6%20LTS-012456.svg)](plugins)
 
-**MCCES-IT-TOOLS** is an air-gapped `.NET 10.0` (LTS) WPF + **PowerShell 7.6** (LTS) systems administration platform designed for **DISA STIG-hardened Windows Server 2022 Jump Boxes** supporting concurrent Smartcard-enforced RDP administrators across Active Directory, Exchange SE 15.2, and Cisco CUCM 15.0.
+**MCCES-IT-TOOLS** is an air-gapped `.NET 10.0` (LTS) WPF + **PowerShell 7.6** (LTS) **Tier 1 / Tier 2 Jump-Box Operations Console** designed for **DISA STIG-hardened Windows Server 2022 Jump Boxes** with concurrent Smartcard-enforced RDP administrators across Active Directory, GPO, DNS, DHCP, Exchange SE 15.2, and Cisco CUCM 15.0.
 
-**[Read the Full Documentation Portal](https://balbyyo.github.io/MCCES-IT-TOOLS/)** · **[Jump Box Deployment Guide](docs/DEPLOYMENT.md)** · **[Operator User Guide](docs-site/docs/user-guide/interface-tour.md)** · **[Changelog (v1.0.1)](CHANGELOG.md)** · **[CISA KEV Compliance](docs-site/docs/maintenance/cisa-kev-compliance.md)**
+**[Read the Full Documentation Portal](https://balbyyo.github.io/MCCES-IT-TOOLS/)** · **[Adapting to Your Organization](docs-site/docs/install/adapting-to-your-org.md)** · **[Operator User Guide](docs-site/docs/user-guide/interface-tour.md)** · **[Changelog (v2.0.1)](CHANGELOG.md)** · **[CISA KEV Compliance](docs-site/docs/maintenance/cisa-kev-compliance.md)**
 
 ---
 
@@ -29,12 +29,12 @@
 | Path | Description |
 | --- | --- |
 | [`MCCES-IT-TOOLS.sln`](MCCES-IT-TOOLS.sln) | .NET 10 Windows solution (`Contracts`, `Core`, `PluginHost`, `App`, `Tests`) |
-| [`plugins/`](plugins) | Five signed-ready PowerShell 7.6 modules (`Mod.ADUsers`, `Mod.ADComputers`, `Mod.ADRecovery`, `Mod.Exchange`, `Mod.CiscoCUCM`) |
+| [`plugins/`](plugins) | Eight PowerShell 7.6 modules (`Mod.ADUsers`, `Mod.ADComputers`, `Mod.ADRecovery`, `Mod.ADGPO`, `Mod.DNS`, `Mod.DHCP`, `Mod.Exchange`, `Mod.CiscoCUCM`) |
 | [`build/`](build) | `Sign-Release.ps1` Authenticode signing utility & `Protect-CucmSecret.ps1` DPAPI-NG sealer |
 | [`config/`](config) | Sanitized `core-security.template.json` & `operational-mappings.template.json` |
 | [`aria/`](aria) | VMware Aria Operations for Logs Agent Group `.ini` & Anomaly Content Pack `.json` |
 | [`docs-site/`](docs-site) | Self-contained offline-searchable Docusaurus documentation site + IIS `web.config` |
-| [`tools/ScreenshotGenerator/`](tools/ScreenshotGenerator) | Headless WPF automation generating the 10 callout-annotated screenshots |
+| [`tools/ScreenshotGenerator/`](tools/ScreenshotGenerator) | Headless WPF automation generating 15 sanitized callout-annotated screenshots |
 
 ## Build & Verification
 

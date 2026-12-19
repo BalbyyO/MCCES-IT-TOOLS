@@ -15,13 +15,14 @@ function Get-PluginManifest {
     return @{
         Id                = 'Mod.ADRecovery'
         Name              = 'AD Recovery & LAPS Operations'
-        Version           = '1.0.1'
-        Description       = 'Provides ticket-gated Windows/Legacy LAPS lookup, LAPS force-expiration, and BitLocker recovery lookup with TransientSecrets isolation.'
+        Version           = '2.0.1'
+        Description       = 'Provides ticket-gated Encrypted/Legacy LAPS lookup & history, RBAC decryption diagnostics, multi-key BitLocker recovery, Room Escrow Health Scan, and gated Online PIN Reset with TransientSecrets isolation.'
         Author            = 'MCCES-IT-TOOLS'
         Category          = 'Recovery'
         RequiresElevation = $false
-        RequiredRoles     = @('ItAdmin', 'LeadAdmin')
-        SupportedActions  = @('GetLaps', 'ForceExpireLaps', 'GetBitLocker')
+        RequiredRoles     = @('LapsDecrypt', 'BitLockerRecovery', 'BitLockerPinReset')
+        Capabilities      = @('Read', 'WriteGated')
+        SupportedActions  = @('GetLaps', 'GetLapsHistory', 'ForceExpireLaps', 'GetBitLocker', 'ScanRoomEscrow', 'GetHostMetadata', 'ResetBitLockerPin')
     }
 }
 
@@ -46,10 +47,13 @@ function Test-PluginPreFlight {
         [object]$Config
     )
 
+    $action = Resolve-RequestedAction -Context $Context -DefaultAction 'GetLaps'
+    $metadataOnlyActions = @('ScanRoomEscrow', 'GetHostMetadata')
     $ticketValidation = Test-ReasonTicket -Context $Context
-    if (-not $ticketValidation.IsValid) {
+    if (-not $ticketValidation.IsValid -and $metadataOnlyActions -notcontains $action) {
         return , ([object[]]@(Format-AdRecoveryStepResult -StepName 'PreFlight' -Success $false -Status 'FAILED' -EventId 2050 -Severity 'Security' -Message $ticketValidation.Message))
     }
+    $effectiveTicket = if ($ticketValidation.IsValid) { $ticketValidation.Ticket } else { 'METADATA-ONLY' }
 
     $dcValidation = Get-ValidatedPinnedDc -Context $Context
     if (-not $dcValidation.IsValid) {
@@ -57,7 +61,6 @@ function Test-PluginPreFlight {
     }
 
     $dc = $dcValidation.Value
-    $action = Resolve-RequestedAction -Context $Context -DefaultAction 'GetLaps'
     $itemList = @($Items)
     if ($itemList.Count -eq 0) {
         return , ([object[]]@(Format-AdRecoveryStepResult -StepName 'PreFlight' -Success $false -Status 'FAILED' -EventId 2050 -Severity 'Warning' -Message 'No recovery lookup items were supplied.'))
@@ -67,7 +70,31 @@ function Test-PluginPreFlight {
     foreach ($item in $itemList) {
         $itemAction = Resolve-ItemAction -Item $item -DefaultAction $action
         if ($itemAction -eq 'GetBitLocker') {
-            $results += Test-BitLockerLookupPreFlight -Item $item -Config $Config -PinnedDc $dc -Ticket $ticketValidation.Ticket
+            $results += Test-BitLockerLookupPreFlight -Item $item -Config $Config -PinnedDc $dc -Ticket $effectiveTicket
+            continue
+        }
+        if ($itemAction -eq 'ScanRoomEscrow') {
+            $roomOu = (Get-ObjectField -InputObject $item -Names @('RoomOu', 'SearchBase', 'TargetComputerOuDn')).Trim()
+            if (-not (Test-SafeDistinguishedName -Value $roomOu)) {
+                $results += Format-AdRecoveryStepResult -StepName 'PreFlight' -Success $false -Status 'FAILED' -EventId 2056 -Severity 'Error' -Message "ScanRoomEscrow requires a valid RoomOu DN (got '$roomOu')." -Target $roomOu
+            }
+            else {
+                $results += Format-AdRecoveryStepResult -StepName 'PreFlight' -Success $true -Status 'Ready' -EventId 2056 -Severity 'Info' -Message "Room Escrow Health Scan ready for '$roomOu'." -Target $roomOu
+            }
+            continue
+        }
+        if ($itemAction -eq 'ResetBitLockerPin') {
+            $compNamePin = Resolve-TargetComputerName -Item $item
+            if (-not (Test-SafeComputerName -Value $compNamePin)) {
+                $results += Format-AdRecoveryStepResult -StepName 'PreFlight' -Success $false -Status 'FAILED' -EventId 2057 -Severity 'Error' -Message "Invalid computer name '$compNamePin' for Online PIN Reset." -Target $compNamePin
+            }
+            else {
+                $results += Format-AdRecoveryStepResult -StepName 'PreFlight' -Success $true -Status 'Ready' -EventId 2057 -Severity 'Info' -Message "Online BitLocker PIN Reset pre-flight ready for '$compNamePin' (atomic Win32_EncryptableVolume.ChangePIN + AD recovery backup; PIN never logged)." -Target $compNamePin -AfterState @{
+                    ComputerName = $compNamePin
+                    Method       = 'Win32_EncryptableVolume.ChangePIN'
+                    ReasonTicket = $effectiveTicket
+                }
+            }
             continue
         }
 
@@ -85,10 +112,10 @@ function Test-PluginPreFlight {
                 continue
             }
 
-            $results += Format-AdRecoveryStepResult -StepName 'PreFlight' -Success $true -Status 'Ready' -EventId 2000 -Severity 'Info' -Message "Recovery pre-flight ready for '$compName' under ticket '$($ticketValidation.Ticket)'." -Target $compName -AfterState @{
+            $results += Format-AdRecoveryStepResult -StepName 'PreFlight' -Success $true -Status 'Ready' -EventId 2000 -Severity 'Info' -Message "Recovery pre-flight ready for '$compName' under ticket '$effectiveTicket'." -Target $compName -AfterState @{
                 ComputerName      = $compName
                 DistinguishedName = Get-ObjectField -InputObject $comp -Names @('DistinguishedName')
-                ReasonTicket      = $ticketValidation.Ticket
+                ReasonTicket      = $effectiveTicket
                 Action            = $itemAction
             }
         }
@@ -125,10 +152,19 @@ function Invoke-PluginAction {
         [string]$ActionName
     )
 
+    $defaultAction = if (-not [string]::IsNullOrWhiteSpace($ActionName)) {
+        $ActionName.Trim()
+    }
+    else {
+        Resolve-RequestedAction -Context $Context -DefaultAction 'GetLaps'
+    }
+
+    $metadataOnlyActions = @('ScanRoomEscrow', 'GetHostMetadata')
     $ticketValidation = Test-ReasonTicket -Context $Context
-    if (-not $ticketValidation.IsValid) {
+    if (-not $ticketValidation.IsValid -and $metadataOnlyActions -notcontains $defaultAction) {
         return , ([object[]]@(Format-AdRecoveryStepResult -StepName 'InvokeAction' -Success $false -Status 'FAILED' -EventId 2050 -Severity 'Security' -Message $ticketValidation.Message))
     }
+    $effectiveTicket = if ($ticketValidation.IsValid) { $ticketValidation.Ticket } else { 'METADATA-ONLY' }
 
     $dcValidation = Get-ValidatedPinnedDc -Context $Context
     if (-not $dcValidation.IsValid) {
@@ -136,12 +172,6 @@ function Invoke-PluginAction {
     }
 
     $dc = $dcValidation.Value
-    $defaultAction = if (-not [string]::IsNullOrWhiteSpace($ActionName)) {
-        $ActionName.Trim()
-    }
-    else {
-        Resolve-RequestedAction -Context $Context -DefaultAction 'GetLaps'
-    }
 
     $itemList = @($Items)
     if ($itemList.Count -eq 0) {
@@ -153,13 +183,25 @@ function Invoke-PluginAction {
         $itemAction = Resolve-ItemAction -Item $item -DefaultAction $defaultAction
         switch ($itemAction) {
             'GetLaps' {
-                $results += Invoke-GetLapsAction -Item $item -PinnedDc $dc -Ticket $ticketValidation.Ticket
+                $results += Invoke-GetLapsAction -Item $item -PinnedDc $dc -Ticket $effectiveTicket
+            }
+            'GetLapsHistory' {
+                $results += Invoke-GetLapsHistoryAction -Item $item -PinnedDc $dc -Ticket $effectiveTicket
             }
             'ForceExpireLaps' {
-                $results += Invoke-ForceExpireLapsAction -Item $item -PinnedDc $dc -Ticket $ticketValidation.Ticket
+                $results += Invoke-ForceExpireLapsAction -Item $item -PinnedDc $dc -Ticket $effectiveTicket
             }
             'GetBitLocker' {
-                $results += Invoke-GetBitLockerAction -Item $item -Config $Config -PinnedDc $dc -Ticket $ticketValidation.Ticket
+                $results += Invoke-GetBitLockerAction -Item $item -Config $Config -PinnedDc $dc -Ticket $effectiveTicket
+            }
+            'ScanRoomEscrow' {
+                $results += Invoke-ScanRoomEscrowAction -Item $item -Config $Config -PinnedDc $dc
+            }
+            'GetHostMetadata' {
+                $results += Invoke-GetHostMetadataAction -Item $item -PinnedDc $dc
+            }
+            'ResetBitLockerPin' {
+                $results += Invoke-ResetBitLockerPinAction -Item $item -Context $Context -PinnedDc $dc -Ticket $effectiveTicket
             }
             default {
                 $results += Format-AdRecoveryStepResult -StepName $itemAction -Success $false -Status 'FAILED' -EventId 2050 -Severity 'Error' -Message "Unsupported Mod.ADRecovery action '$itemAction'."
@@ -208,10 +250,55 @@ function Invoke-GetLapsAction {
         $secretValue = $null
         $accountName = $null
         $schemaType = $null
+        $decryptionStatus = 'NotApplicable'
+        $authorizedDecryptor = ''
         $expirationUtc = Convert-FileTimeToUtcIso -RawValue $winExpRaw
 
-        if ($null -ne $winLapsRaw -and -not [string]::IsNullOrWhiteSpace([string]$winLapsRaw)) {
+        # Priority 1: Encrypted Windows LAPS (uses -DomainController and -AsPlainText)
+        if ($null -ne $winEncLapsRaw -and (Get-Command -Name 'Get-LapsADPassword' -ErrorAction SilentlyContinue)) {
+            $schemaType = 'WindowsLapsEncrypted'
+            try {
+                $lapsResult = Get-LapsADPassword -Identity $compDn -DomainController $PinnedDc -AsPlainText -ErrorAction Stop
+                if ($null -ne $lapsResult) {
+                    $decStatusRaw = Get-ObjectField -InputObject $lapsResult -Names @('DecryptionStatus')
+                    $decryptionStatus = if (-not [string]::IsNullOrWhiteSpace($decStatusRaw)) { $decStatusRaw } else { 'Success' }
+                    $authorizedDecryptor = Get-ObjectField -InputObject $lapsResult -Names @('AuthorizedDecryptor')
+                    $secretValue = Get-ObjectField -InputObject $lapsResult -Names @('Password')
+                    $accountName = Get-ObjectField -InputObject $lapsResult -Names @('Account')
+                    $expProp = Get-ObjectPropertyRaw -InputObject $lapsResult -Names @('ExpirationTime')
+                    if ($expProp -is [datetime]) {
+                        $expirationUtc = $expProp.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+                    }
+                    if ([string]::IsNullOrEmpty($secretValue) -and $decryptionStatus -notmatch '^(Success|NotEncrypted)$') {
+                        return Format-AdRecoveryStepResult -StepName 'GetLaps' -Success $false -Status 'DecryptDenied' -EventId 2053 -Severity 'Security' -Message "Encrypted Windows LAPS password for '$compName' could not be decrypted (Status: $decryptionStatus; AuthorizedDecryptor: $authorizedDecryptor). Verify membership in your LAPS Decryptor RBAC group." -Target $compName -AfterState @{
+                            ComputerName        = $compName
+                            SchemaType          = $schemaType
+                            DecryptionStatus    = $decryptionStatus
+                            AuthorizedDecryptor = $authorizedDecryptor
+                            ReasonTicket        = $Ticket
+                        } -Details @{
+                            pinned_dc            = $PinnedDc
+                            schema_type          = $schemaType
+                            decryption_status    = $decryptionStatus
+                            authorized_decryptor = $authorizedDecryptor
+                            reason_ticket        = $Ticket
+                        }
+                    }
+                }
+            }
+            catch {
+                $errMsg = if ($null -ne $_.Exception) { $_.Exception.Message } else { [string]$_ }
+                return Format-AdRecoveryStepResult -StepName 'GetLaps' -Success $false -Status 'DecryptDenied' -EventId 2053 -Severity 'Security' -Message "Encrypted Windows LAPS decryption failed for '$compName'. Check AD LAPS decryption permissions: $errMsg" -Target $compName -Details @{
+                    pinned_dc     = $PinnedDc
+                    schema_type   = $schemaType
+                    reason_ticket = $Ticket
+                } -TechnicalError $errMsg
+            }
+        }
+        # Priority 2: Cleartext Windows LAPS (msLAPS-Password)
+        elseif ($null -ne $winLapsRaw -and -not [string]::IsNullOrWhiteSpace([string]$winLapsRaw)) {
             $schemaType = 'WindowsLaps'
+            $decryptionStatus = 'Cleartext'
             $parsed = ConvertFrom-WindowsLapsJson -RawJson ([string]$winLapsRaw)
             $secretValue = $parsed.Secret
             $accountName = $parsed.AccountName
@@ -219,20 +306,10 @@ function Invoke-GetLapsAction {
                 $expirationUtc = $parsed.UpdateTimestampUtc
             }
         }
-        elseif ($null -ne $winEncLapsRaw -and (Get-Command -Name 'Get-LapsADPassword' -ErrorAction SilentlyContinue)) {
-            $schemaType = 'WindowsLapsEncrypted'
-            $lapsResult = Get-LapsADPassword -Identity $compDn -Server $PinnedDc -ErrorAction Stop
-            if ($null -ne $lapsResult) {
-                $secretValue = Get-ObjectField -InputObject $lapsResult -Names @('Password')
-                $accountName = Get-ObjectField -InputObject $lapsResult -Names @('Account')
-                $expProp = Get-ObjectPropertyRaw -InputObject $lapsResult -Names @('ExpirationTime')
-                if ($expProp -is [datetime]) {
-                    $expirationUtc = $expProp.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-                }
-            }
-        }
+        # Priority 3: Legacy LAPS (ms-Mcs-AdmPwd)
         elseif ($null -ne $legacySecretRaw -and -not [string]::IsNullOrWhiteSpace([string]$legacySecretRaw)) {
             $schemaType = 'LegacyLaps'
+            $decryptionStatus = 'LegacyCleartext'
             $secretValue = [string]$legacySecretRaw
             $expirationUtc = Convert-FileTimeToUtcIso -RawValue $legacyExpRaw
         }
@@ -247,20 +324,331 @@ function Invoke-GetLapsAction {
         }
 
         return Format-AdRecoveryStepResult -StepName 'GetLaps' -Success $true -Status 'Completed' -EventId 2050 -Severity 'Security' -Message "Retrieved $schemaType credential metadata for '$compName' (Ticket: $Ticket)." -Target $compName -AfterState @{
-            ComputerName      = $compName
-            DistinguishedName = $compDn
-            SchemaType        = $schemaType
-            ExpirationTimeUtc = $expirationUtc
-            ReasonTicket      = $Ticket
+            ComputerName        = $compName
+            DistinguishedName   = $compDn
+            SchemaType          = $schemaType
+            AccountName         = $accountName
+            DecryptionStatus    = $decryptionStatus
+            AuthorizedDecryptor = $authorizedDecryptor
+            ExpirationTimeUtc   = $expirationUtc
+            ReasonTicket        = $Ticket
         } -Details @{
-            pinned_dc     = $PinnedDc
-            schema_type   = $schemaType
-            reason_ticket = $Ticket
+            pinned_dc         = $PinnedDc
+            schema_type       = $schemaType
+            decryption_status = $decryptionStatus
+            reason_ticket     = $Ticket
         } -TransientSecrets $secrets
     }
     catch {
         $friendly = ConvertTo-FriendlyAdError -ErrorRecord $_ -Operation 'retrieve LAPS credential' -Target $compName
         return Format-AdRecoveryStepResult -StepName 'GetLaps' -Success $false -Status 'FAILED' -EventId 2050 -Severity 'Error' -Message $friendly.Message -Target $compName -TechnicalError $friendly.TechnicalError
+    }
+}
+
+function Invoke-GetLapsHistoryAction {
+    param(
+        [object]$Item,
+        [string]$PinnedDc,
+        [string]$Ticket
+    )
+
+    $compName = Resolve-TargetComputerName -Item $Item
+    if (-not (Test-SafeComputerName -Value $compName)) {
+        return Format-AdRecoveryStepResult -StepName 'GetLapsHistory' -Success $false -Status 'FAILED' -EventId 2052 -Severity 'Error' -Message "Invalid computer name '$compName'." -Target $compName
+    }
+
+    if (-not (Get-Command -Name 'Get-LapsADPassword' -ErrorAction SilentlyContinue)) {
+        return Format-AdRecoveryStepResult -StepName 'GetLapsHistory' -Success $false -Status 'Unavailable' -EventId 2052 -Severity 'Warning' -Message "Get-LapsADPassword cmdlet is not available on this host; Windows LAPS history requires the Windows LAPS PowerShell module." -Target $compName
+    }
+
+    try {
+        $escapedName = Protect-LdapFilterValue -Value $compName
+        $comp = Get-ADComputer -LDAPFilter "(name=$escapedName)" -Server $PinnedDc -Properties 'DistinguishedName' -ErrorAction Stop
+        if ($null -eq $comp) {
+            return Format-AdRecoveryStepResult -StepName 'GetLapsHistory' -Success $false -Status 'NotFound' -EventId 2052 -Severity 'Warning' -Message "Computer '$compName' was not found on DC '$PinnedDc'." -Target $compName
+        }
+
+        $compDn = Get-ObjectField -InputObject $comp -Names @('DistinguishedName')
+        $historyEntries = @(Get-LapsADPassword -Identity $compDn -DomainController $PinnedDc -IncludeHistory -AsPlainText -ErrorAction Stop)
+        $metadata = @()
+        $secrets = @{}
+        $idx = 0
+        foreach ($entry in $historyEntries) {
+            if ($null -eq $entry) { continue }
+            $pwdVal = Get-ObjectField -InputObject $entry -Names @('Password')
+            $acct = Get-ObjectField -InputObject $entry -Names @('Account')
+            $updRaw = Get-ObjectPropertyRaw -InputObject $entry -Names @('PasswordUpdateTime', 'UpdateTime')
+            $updIso = if ($updRaw -is [datetime]) { $updRaw.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } else { [string]$updRaw }
+            $decStatus = Get-ObjectField -InputObject $entry -Names @('DecryptionStatus')
+            $metadata += @{
+                Index            = $idx
+                AccountName      = $acct
+                UpdateTimeUtc    = $updIso
+                DecryptionStatus = $decStatus
+                HasPassword      = (-not [string]::IsNullOrEmpty($pwdVal))
+            }
+            if (-not [string]::IsNullOrEmpty($pwdVal)) {
+                $secrets["LapsHistory_$idx"] = $pwdVal
+            }
+            $idx++
+        }
+
+        return Format-AdRecoveryStepResult -StepName 'GetLapsHistory' -Success $true -Status 'Completed' -EventId 2052 -Severity 'Security' -Message "Retrieved $($metadata.Count) Windows LAPS history entry/entries for '$compName' (Ticket: $Ticket)." -Target $compName -AfterState @{
+            ComputerName = $compName
+            EntryCount   = $metadata.Count
+            Entries      = $metadata
+            ReasonTicket = $Ticket
+        } -Details @{
+            pinned_dc     = $PinnedDc
+            entry_count   = $metadata.Count
+            reason_ticket = $Ticket
+        } -TransientSecrets $secrets
+    }
+    catch {
+        $friendly = ConvertTo-FriendlyAdError -ErrorRecord $_ -Operation 'retrieve Windows LAPS history' -Target $compName
+        return Format-AdRecoveryStepResult -StepName 'GetLapsHistory' -Success $false -Status 'DecryptDenied' -EventId 2053 -Severity 'Security' -Message $friendly.Message -Target $compName -TechnicalError $friendly.TechnicalError
+    }
+}
+
+function Invoke-ScanRoomEscrowAction {
+    param(
+        [object]$Item,
+        [object]$Config,
+        [string]$PinnedDc
+    )
+
+    $roomOu = (Get-ObjectField -InputObject $Item -Names @('RoomOu', 'SearchBase', 'TargetComputerOuDn')).Trim()
+    if (-not (Test-SafeDistinguishedName -Value $roomOu)) {
+        return Format-AdRecoveryStepResult -StepName 'ScanRoomEscrow' -Success $false -Status 'ValidationFailed' -EventId 2056 -Severity 'Error' -Message "A valid RoomOu DN is required for ScanRoomEscrow (got '$roomOu')." -Target $roomOu
+    }
+
+    try {
+        $computers = @(Get-ADComputer -Filter * -SearchBase $roomOu -SearchScope Subtree -Server $PinnedDc -Properties 'Name', 'DistinguishedName', 'OperatingSystem', 'Enabled', 'msLAPS-EncryptedPassword', 'msLAPS-Password', 'msLAPS-PasswordExpirationTime', 'ms-Mcs-AdmPwd', 'ms-Mcs-AdmPwdExpirationTime' -ErrorAction Stop)
+        $rows = @()
+        $missingBitLocker = 0
+        $missingLaps = 0
+        foreach ($comp in $computers) {
+            $cName = Get-ObjectField -InputObject $comp -Names @('Name')
+            $cDn = Get-ObjectField -InputObject $comp -Names @('DistinguishedName')
+            $blCount = 0
+            try {
+                $blObjs = @(Get-ADObject -LDAPFilter '(objectClass=msFVE-RecoveryInformation)' -SearchBase $cDn -SearchScope OneLevel -Server $PinnedDc -ErrorAction Stop)
+                $blCount = $blObjs.Count
+            }
+            catch {
+                $blCount = 0
+            }
+
+            $hasEncLaps = $null -ne (Get-ObjectPropertyRaw -InputObject $comp -Names @('msLAPS-EncryptedPassword'))
+            $hasClearLaps = $null -ne (Get-ObjectPropertyRaw -InputObject $comp -Names @('msLAPS-Password'))
+            $hasLegacyLaps = $null -ne (Get-ObjectPropertyRaw -InputObject $comp -Names @('ms-Mcs-AdmPwd'))
+            $lapsType = if ($hasEncLaps) { 'WindowsLapsEncrypted' } elseif ($hasClearLaps) { 'WindowsLaps' } elseif ($hasLegacyLaps) { 'LegacyLaps' } else { 'Missing' }
+
+            if ($blCount -eq 0) { $missingBitLocker++ }
+            if ($lapsType -eq 'Missing') { $missingLaps++ }
+
+            $rows += @{
+                ComputerName      = $cName
+                DistinguishedName = $cDn
+                OperatingSystem   = Get-ObjectField -InputObject $comp -Names @('OperatingSystem')
+                BitLockerKeyCount = $blCount
+                LapsSchemaType    = $lapsType
+                EscrowStatus      = if ($blCount -eq 0 -or $lapsType -eq 'Missing') { 'MISSING ESCROW' } else { 'SYNCED' }
+            }
+        }
+
+        $extSourceEnabled = $false
+        $extSourceName = 'None'
+        if ($null -ne $Config) {
+            $envObj = Get-ObjectPropertyRaw -InputObject $Config -Names @('Environment', 'environment')
+            $emObj = if ($null -ne $envObj) { Get-ObjectPropertyRaw -InputObject $envObj -Names @('EndpointManagerBitLockerSource', 'endpointManagerBitLockerSource') } else { $null }
+            if ($null -ne $emObj) {
+                $extSourceEnabled = (Get-ObjectPropertyRaw -InputObject $emObj -Names @('Enabled', 'enabled')) -eq $true
+                $extSourceName = Get-ObjectField -InputObject $emObj -Names @('ProviderName', 'providerName')
+            }
+        }
+
+        return Format-AdRecoveryStepResult -StepName 'ScanRoomEscrow' -Success $true -Status 'Completed' -EventId 2056 -Severity $(if ($missingBitLocker -gt 0 -or $missingLaps -gt 0) { 'Warning' } else { 'Info' }) -Message "Escrow health scan for '$roomOu': $($computers.Count) host(s), $missingBitLocker missing BitLocker, $missingLaps missing LAPS." -Target $roomOu -AfterState @{
+            RoomOu                      = $roomOu
+            HostCount                   = $computers.Count
+            MissingBitLockerCount       = $missingBitLocker
+            MissingLapsCount            = $missingLaps
+            EndpointManagerSource       = $extSourceName
+            EndpointManagerSourceActive = $extSourceEnabled
+            Hosts                       = $rows
+        } -Details @{
+            pinned_dc               = $PinnedDc
+            host_count              = $computers.Count
+            missing_bitlocker_count = $missingBitLocker
+            missing_laps_count      = $missingLaps
+        }
+    }
+    catch {
+        $friendly = ConvertTo-FriendlyAdError -ErrorRecord $_ -Operation 'room escrow health scan' -Target $roomOu
+        return Format-AdRecoveryStepResult -StepName 'ScanRoomEscrow' -Success $false -Status 'FAILED' -EventId 2056 -Severity 'Error' -Message $friendly.Message -Target $roomOu -TechnicalError $friendly.TechnicalError
+    }
+}
+
+function Invoke-GetHostMetadataAction {
+    param([object]$Item, [string]$PinnedDc)
+
+    $compName = Resolve-TargetComputerName -Item $Item
+    if (-not (Test-SafeComputerName -Value $compName)) {
+        return Format-AdRecoveryStepResult -StepName 'GetHostMetadata' -Success $false -Status 'ValidationFailed' -EventId 2050 -Severity 'Error' -Message "Invalid computer name '$compName'." -Target $compName
+    }
+
+    try {
+        $escapedName = Protect-LdapFilterValue -Value $compName
+        $comp = Get-ADComputer -LDAPFilter "(name=$escapedName)" -Server $PinnedDc -Properties 'Name', 'DistinguishedName', 'OperatingSystem', 'Enabled', 'LastLogonDate', 'msLAPS-EncryptedPassword', 'msLAPS-Password', 'msLAPS-PasswordExpirationTime', 'ms-Mcs-AdmPwd', 'ms-Mcs-AdmPwdExpirationTime' -ErrorAction Stop
+        if ($null -eq $comp) {
+            return Format-AdRecoveryStepResult -StepName 'GetHostMetadata' -Success $false -Status 'NotFound' -EventId 2050 -Severity 'Warning' -Message "Computer '$compName' was not found on DC '$PinnedDc'." -Target $compName
+        }
+
+        $compDn = Get-ObjectField -InputObject $comp -Names @('DistinguishedName')
+        $blObjs = @(Get-ADObject -LDAPFilter '(objectClass=msFVE-RecoveryInformation)' -SearchBase $compDn -SearchScope OneLevel -Server $PinnedDc -ErrorAction Stop)
+        $hasEncLaps = $null -ne (Get-ObjectPropertyRaw -InputObject $comp -Names @('msLAPS-EncryptedPassword'))
+        $hasClearLaps = $null -ne (Get-ObjectPropertyRaw -InputObject $comp -Names @('msLAPS-Password'))
+        $hasLegacyLaps = $null -ne (Get-ObjectPropertyRaw -InputObject $comp -Names @('ms-Mcs-AdmPwd'))
+        $lapsType = if ($hasEncLaps) { 'WindowsLapsEncrypted' } elseif ($hasClearLaps) { 'WindowsLaps' } elseif ($hasLegacyLaps) { 'LegacyLaps' } else { 'Missing' }
+        $lastLogonRaw = Get-ObjectPropertyRaw -InputObject $comp -Names @('LastLogonDate')
+        $lastLogonIso = if ($lastLogonRaw -is [datetime]) { $lastLogonRaw.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } else { [string]$lastLogonRaw }
+
+        return Format-AdRecoveryStepResult -StepName 'GetHostMetadata' -Success $true -Status 'Completed' -EventId 2056 -Severity 'Info' -Message "Loaded metadata for '$compName' (LAPS: $lapsType; BitLocker Keys: $($blObjs.Count))." -Target $compName -AfterState @{
+            ComputerName      = $compName
+            DistinguishedName = $compDn
+            OperatingSystem   = Get-ObjectField -InputObject $comp -Names @('OperatingSystem')
+            Enabled           = (Get-ObjectPropertyRaw -InputObject $comp -Names @('Enabled')) -ne $false
+            LastLogonUtc      = $lastLogonIso
+            LapsSchemaType    = $lapsType
+            BitLockerKeyCount = $blObjs.Count
+        }
+    }
+    catch {
+        $friendly = ConvertTo-FriendlyAdError -ErrorRecord $_ -Operation 'get host metadata' -Target $compName
+        return Format-AdRecoveryStepResult -StepName 'GetHostMetadata' -Success $false -Status 'FAILED' -EventId 2050 -Severity 'Error' -Message $friendly.Message -Target $compName -TechnicalError $friendly.TechnicalError
+    }
+}
+
+function Invoke-ResetBitLockerPinAction {
+    param(
+        [object]$Item,
+        [object]$Context,
+        [string]$PinnedDc,
+        [string]$Ticket
+    )
+
+    $compName = Resolve-TargetComputerName -Item $Item
+    if (-not (Test-SafeComputerName -Value $compName)) {
+        return Format-AdRecoveryStepResult -StepName 'ResetBitLockerPin' -Success $false -Status 'FAILED' -EventId 2057 -Severity 'Error' -Message "Invalid computer name '$compName'." -Target $compName
+    }
+
+    $newPin = Get-ObjectField -InputObject $Item -Names @('NewPin', 'TemporaryPin', 'Pin')
+    if ([string]::IsNullOrWhiteSpace($newPin) -or $newPin.Length -lt 6 -or $newPin.Length -gt 20) {
+        return Format-AdRecoveryStepResult -StepName 'ResetBitLockerPin' -Success $false -Status 'ValidationFailed' -EventId 2057 -Severity 'Error' -Message "Temporary BitLocker PIN must be between 6 and 20 characters." -Target $compName
+    }
+
+    $mountPoint = (Get-ObjectField -InputObject $Item -Names @('MountPoint')).Trim()
+    if ([string]::IsNullOrWhiteSpace($mountPoint)) { $mountPoint = 'C:' }
+    if ($mountPoint -notmatch '^[A-Za-z]:$') {
+        return Format-AdRecoveryStepResult -StepName 'ResetBitLockerPin' -Success $false -Status 'ValidationFailed' -EventId 2057 -Severity 'Error' -Message "Invalid volume mount point '$mountPoint'." -Target $compName
+    }
+
+    $domainSuffix = ''
+    $dotIdx = $PinnedDc.IndexOf('.')
+    if ($dotIdx -ge 0) { $domainSuffix = $PinnedDc.Substring($dotIdx) }
+    $targetFqdn = if ($compName.Contains('.')) { $compName } else { "$compName$domainSuffix" }
+
+    $cimSession = $null
+    $pinMethod = 'Win32_EncryptableVolume.ChangePIN'
+    $recoveryBackupSucceeded = $false
+    try {
+        $cimOption = New-CimSessionOption -Protocol Wsman
+        $cimSession = New-CimSession -ComputerName $targetFqdn -Authentication Kerberos -SessionOption $cimOption -OperationTimeoutSec 15 -ErrorAction Stop
+        $vol = Get-CimInstance -CimSession $cimSession -Namespace 'root\CIMV2\Security\MicrosoftVolumeEncryption' -ClassName 'Win32_EncryptableVolume' -Filter "DriveLetter = '$mountPoint'" -ErrorAction Stop | Select-Object -First 1
+        if ($null -eq $vol) {
+            return Format-AdRecoveryStepResult -StepName 'ResetBitLockerPin' -Success $false -Status 'FAILED' -EventId 2057 -Severity 'Error' -Message "BitLocker volume '$mountPoint' was not found on '$compName'." -Target $compName
+        }
+
+        # Check existing TPM+PIN protector (KeyProtectorType 4)
+        $existingProtectors = Invoke-CimMethod -InputObject $vol -MethodName 'GetKeyProtectors' -Arguments @{ KeyProtectorType = [uint32]4 } -ErrorAction Stop
+        $protectorIds = @()
+        if ($null -ne $existingProtectors) {
+            $idsRaw = Get-ObjectPropertyRaw -InputObject $existingProtectors -Names @('VolumeKeyProtectorID')
+            if ($null -ne $idsRaw) { $protectorIds = @($idsRaw) }
+        }
+
+        if ($protectorIds.Count -gt 0) {
+            # Atomic in-place PIN change (zero window without a PIN protector)
+            $changeResult = Invoke-CimMethod -InputObject $vol -MethodName 'ChangePIN' -Arguments @{
+                VolumeKeyProtectorID = [string]$protectorIds[0]
+                NewPIN               = $newPin
+            } -ErrorAction Stop
+            $retVal = Get-ObjectPropertyRaw -InputObject $changeResult -Names @('ReturnValue')
+            if ($null -ne $retVal -and [uint32]$retVal -ne 0) {
+                return Format-AdRecoveryStepResult -StepName 'ResetBitLockerPin' -Success $false -Status 'FAILED' -EventId 2057 -Severity 'Error' -Message "Win32_EncryptableVolume.ChangePIN returned error code $retVal on '$compName'." -Target $compName
+            }
+        }
+        else {
+            # Fallback: no TPM+PIN protector exists yet — add one remotely via CIM
+            $pinMethod = 'Win32_EncryptableVolume.ProtectKeyWithTPMAndPIN'
+            $addResult = Invoke-CimMethod -InputObject $vol -MethodName 'ProtectKeyWithTPMAndPIN' -Arguments @{
+                FriendlyName              = 'TPMAndPIN'
+                PlatformValidationProfile = $null
+                PIN                       = $newPin
+            } -ErrorAction Stop
+            $addRetVal = Get-ObjectPropertyRaw -InputObject $addResult -Names @('ReturnValue')
+            if ($null -ne $addRetVal -and [uint32]$addRetVal -ne 0) {
+                return Format-AdRecoveryStepResult -StepName 'ResetBitLockerPin' -Success $false -Status 'FAILED' -EventId 2057 -Severity 'Error' -Message "Win32_EncryptableVolume.ProtectKeyWithTPMAndPIN returned error code $addRetVal on '$compName'." -Target $compName
+            }
+        }
+
+        # Ensure Recovery Password protector is backed up to AD remotely via CIM
+        try {
+            $recProtectors = Invoke-CimMethod -InputObject $vol -MethodName 'GetKeyProtectors' -Arguments @{ KeyProtectorType = [uint32]3 } -ErrorAction Stop
+            $recIds = Get-ObjectPropertyRaw -InputObject $recProtectors -Names @('VolumeKeyProtectorID')
+            if ($null -ne $recIds) {
+                foreach ($rid in @($recIds)) {
+                    $backupRes = Invoke-CimMethod -InputObject $vol -MethodName 'BackupRecoveryInformationToActiveDirectory' -Arguments @{
+                        VolumeKeyProtectorID = [string]$rid
+                    } -ErrorAction Stop
+                    $backupRet = Get-ObjectPropertyRaw -InputObject $backupRes -Names @('ReturnValue')
+                    if ($null -ne $backupRet -and [uint32]$backupRet -eq 0) {
+                        $recoveryBackupSucceeded = $true
+                    }
+                }
+            }
+        }
+        catch {
+            $recoveryBackupSucceeded = $false
+        }
+
+        # Clear local plaintext variable ASAP
+        $newPin = $null
+        $initiator = Get-ObjectField -InputObject $Context -Names @('InitiatorUpn', 'OperatorSam')
+
+        return Format-AdRecoveryStepResult -StepName 'ResetBitLockerPin' -Success $true -Status 'Completed' -EventId 2057 -Severity 'Security' -Message "Online BitLocker PIN reset completed on '$compName' via $pinMethod (AD Recovery Backup: $recoveryBackupSucceeded; Ticket: $Ticket; By: $initiator). PIN value was NOT logged." -Target $compName -AfterState @{
+            ComputerName            = $compName
+            MountPoint              = $mountPoint
+            Method                  = $pinMethod
+            RecoveryBackupSucceeded = $recoveryBackupSucceeded
+            ReasonTicket            = $Ticket
+        } -Details @{
+            pinned_dc                 = $PinnedDc
+            reason_ticket             = $Ticket
+            method                    = $pinMethod
+            recovery_backup_succeeded = $recoveryBackupSucceeded
+        }
+    }
+    catch {
+        $newPin = $null
+        $friendly = ConvertTo-FriendlyAdError -ErrorRecord $_ -Operation 'online BitLocker PIN reset' -Target $compName
+        return Format-AdRecoveryStepResult -StepName 'ResetBitLockerPin' -Success $false -Status 'FAILED' -EventId 2057 -Severity 'Error' -Message $friendly.Message -Target $compName -TechnicalError $friendly.TechnicalError
+    }
+    finally {
+        $newPin = $null
+        if ($null -ne $cimSession) {
+            Remove-CimSession -CimSession $cimSession -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -465,9 +853,10 @@ function Invoke-GetBitLockerAction {
         $idx = 0
         foreach ($entry in $sorted) {
             $metadataList += @{
-                ComputerDn   = $entry.ComputerDn
-                RecoveryGuid = $entry.RecoveryGuid
-                WhenCreated  = $entry.WhenCreatedIso
+                ComputerDn     = $entry.ComputerDn
+                RecoveryGuid   = $entry.RecoveryGuid
+                RecoveryKeyId8 = ($entry.RecoveryGuid.Replace('-', '').Substring(0, [Math]::Min(8, $entry.RecoveryGuid.Replace('-', '').Length))).ToUpperInvariant()
+                WhenCreated    = $entry.WhenCreatedIso
             }
 
             if ($idx -eq 0) {
@@ -692,7 +1081,8 @@ function Test-SafeEndpointFqdn {
     if ($trimmed.Length -gt 253) { return $false }
     if ($trimmed -match '[/\\:@?#\s]') { return $false }
     if ([System.Net.IPAddress]::TryParse($trimmed, [ref]$null)) { return $false }
-    if ($trimmed -ieq 'localhost' -or $trimmed -like '*.localhost' -or $trimmed -like '*.local') { return $false }
+    if ($trimmed -ieq 'localhost' -or $trimmed -like '*.localhost') { return $false }
+    if ($trimmed -like '*.local' -and ($trimmed -split '\.').Count -lt 3) { return $false }
     return ($trimmed -match '^[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z][A-Za-z0-9\-]{1,62}$')
 }
 

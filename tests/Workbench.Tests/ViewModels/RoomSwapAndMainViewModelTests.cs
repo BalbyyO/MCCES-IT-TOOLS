@@ -103,7 +103,7 @@ public sealed class RoomSwapAndMainViewModelTests : IDisposable
         };
 
         await Task.Delay(100);
-        var updatedJson = File.ReadAllText(manager.OperationalMappingsPath).Replace("\"1.0\"", "\"2.0\"");
+        var updatedJson = File.ReadAllText(manager.OperationalMappingsPath).Replace("\"2.0\"", "\"2.1\"");
         File.WriteAllText(manager.OperationalMappingsPath, updatedJson);
 
         var completed = await Task.WhenAny(bannerRaised.Task, Task.Delay(TimeSpan.FromSeconds(5)));

@@ -5,6 +5,7 @@ using Workbench.Contracts;
 using Workbench.Contracts.Config;
 using Workbench.Contracts.Models;
 using Workbench.Contracts.Serialization;
+using Workbench.Core.Security;
 
 namespace Workbench.Core.Logging;
 
@@ -76,7 +77,7 @@ public sealed class AuditLogger : IAuditLogger
         };
 
         var jsonLine = JsonSerializer.Serialize(sanitizedEvent, WorkbenchJsonOptions.AuditJsonOptions);
-        var logFilePath = BuildLogFilePath(timestamp);
+        var logFilePath = PathSafetyValidator.EnsureSafeLocalPath(BuildLogFilePath(timestamp), _config.LogDirectory);
 
         lock (_writeLock)
         {

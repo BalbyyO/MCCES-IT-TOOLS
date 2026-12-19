@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using Workbench.Contracts.Serialization;
+
 namespace Workbench.Contracts.Config;
 
 /// <summary>
@@ -5,7 +8,8 @@ namespace Workbench.Contracts.Config;
 /// </summary>
 public sealed record OperationalMappingsConfig
 {
-    public string SchemaVersion { get; init; } = "1.0";
+    [JsonConverter(typeof(LenientSchemaVersionConverter))]
+    public string SchemaVersion { get; init; } = "2.0";
     public NamingRulesConfig NamingRules { get; init; } = new();
     public CucmMappingsConfig Cucm { get; init; } = new();
     public VaultRulesConfig VaultRules { get; init; } = new();

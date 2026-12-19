@@ -15,8 +15,8 @@ function Get-PluginManifest {
     return @{
         Id                = 'Mod.ADUsers'
         Name              = 'AD User Provisioning & Teardown'
-        Version           = '1.0.1'
-        Description       = 'Provisions Smartcard-required Active Directory accounts with DoD UPNs, collision-safe sAMAccountName/CN generation, course OU placement, and class teardown.'
+        Version           = '2.0.1'
+        Description       = 'Provisions Smartcard-required Active Directory accounts with dual UPN modes, dynamic child-OU override, collision-safe sAMAccountName/CN generation, and offboarding move support.'
         Author            = 'MCCES-IT-TOOLS'
         Category          = 'Identity'
         RequiresElevation = $false
@@ -167,7 +167,7 @@ function Invoke-PluginAction {
     foreach ($item in $itemList) {
         $itemAction = Resolve-ItemAction -Item $item -DefaultAction $defaultAction
         if ($itemAction -eq 'DisableUser') {
-            $results += Invoke-DisableUserExecution -Item $item -Context $Context -PinnedDc $dc
+            $results += Invoke-DisableUserExecution -Item $item -Context $Context -Config $Config -PinnedDc $dc
             continue
         }
 
@@ -267,6 +267,7 @@ function Invoke-DisableUserExecution {
     param(
         [object]$Item,
         [object]$Context,
+        [object]$Config,
         [string]$PinnedDc
     )
 
@@ -292,7 +293,31 @@ function Invoke-DisableUserExecution {
         $null = Disable-ADAccount -Identity $user.DistinguishedName -Server $PinnedDc -Confirm:$false -ErrorAction Stop
         $null = Set-ADUser -Identity $user.DistinguishedName -Description $teardownDesc -Server $PinnedDc -Confirm:$false -ErrorAction Stop
 
-        return Format-AdUsersStepResult -StepName 'DisableUser' -Success $true -Status 'Disabled' -EventId 2003 -Severity 'Info' -Message "Disabled AD user '$sam' during class teardown." -Target $sam -BeforeState @{
+        $offboardOu = (Get-ObjectField -InputObject $Item -Names @('OffboardingTargetOuDn', 'TargetOffboardingOu')).Trim()
+        if ([string]::IsNullOrWhiteSpace($offboardOu) -and $null -ne $Config) {
+            $courseLookup = Resolve-CourseMapping -Config $Config -CourseCode $courseCode
+            if ($courseLookup.IsValid -and -not [string]::IsNullOrWhiteSpace($courseLookup.OffboardingTargetOuDn)) {
+                $offboardOu = $courseLookup.OffboardingTargetOuDn
+            }
+        }
+
+        $movedToOu = $null
+        if (-not [string]::IsNullOrWhiteSpace($offboardOu)) {
+            if (-not (Test-SafeDistinguishedName -Value $offboardOu)) {
+                return Format-AdUsersStepResult -StepName 'DisableUser' -Success $false -Status 'ValidationFailed' -EventId 2050 -Severity 'Error' -Message "User '$sam' was disabled, but OffboardingTargetOuDn '$offboardOu' is invalid." -Target $sam
+            }
+            $null = Move-ADObject -Identity $user.DistinguishedName -TargetPath $offboardOu -Server $PinnedDc -Confirm:$false -ErrorAction Stop
+            $movedToOu = $offboardOu
+        }
+
+        $msg = if ($movedToOu) {
+            "Disabled AD user '$sam' and moved to '$movedToOu' during class teardown."
+        }
+        else {
+            "Disabled AD user '$sam' during class teardown."
+        }
+
+        return Format-AdUsersStepResult -StepName 'DisableUser' -Success $true -Status 'Disabled' -EventId 2003 -Severity 'Info' -Message $msg -Target $sam -BeforeState @{
             SamAccountName    = $user.SamAccountName
             DistinguishedName = $user.DistinguishedName
             Enabled           = $user.Enabled
@@ -300,6 +325,7 @@ function Invoke-DisableUserExecution {
             SamAccountName    = $user.SamAccountName
             DistinguishedName = $user.DistinguishedName
             Enabled           = $false
+            MovedToOu         = $movedToOu
             Description       = $teardownDesc
         }
     }
@@ -316,7 +342,7 @@ function Test-UserProvisionItem {
         [object]$Config
     )
 
-    $edipi = (Get-ObjectField -InputObject $Item -Names @('Edipi', 'EDIPI', 'DodId')).Trim()
+    $edipi = (Get-ObjectField -InputObject $Item -Names @('Edipi', 'EDIPI', 'DodId', 'EmployeeId', 'EmployeeID', 'UserId')).Trim()
     $firstNameRaw = (Get-ObjectField -InputObject $Item -Names @('FirstName', 'First')).Trim()
     $lastNameRaw = (Get-ObjectField -InputObject $Item -Names @('LastName', 'Last')).Trim()
     $rankRaw = (Get-ObjectField -InputObject $Item -Names @('Rank', 'Grade')).Trim()
@@ -326,8 +352,21 @@ function Test-UserProvisionItem {
         $courseCode = (Get-ObjectField -InputObject $Context -Names @('CourseCode')).Trim()
     }
 
-    if ($edipi -notmatch '^\d{10}$') {
-        return @{ IsValid = $false; Message = "Invalid EDIPI '$edipi': must be exactly 10 numeric digits."; Target = $edipi }
+    $courseInfo = Resolve-CourseMapping -Config $Config -CourseCode $courseCode
+    if (-not $courseInfo.IsValid) {
+        return @{ IsValid = $false; Message = $courseInfo.Message; Target = $edipi }
+    }
+
+    $isEnterpriseMode = ($courseInfo.UpnFormatMode -ieq 'EnterpriseEmployeeId')
+    if ($isEnterpriseMode) {
+        if ([string]::IsNullOrWhiteSpace($edipi) -or $edipi -notmatch '^[A-Za-z0-9._\-]{3,32}$') {
+            return @{ IsValid = $false; Message = "Invalid EmployeeId '$edipi': must be 3-32 alphanumeric characters (._- allowed)."; Target = $edipi }
+        }
+    }
+    else {
+        if ($edipi -notmatch '^\d{10}$') {
+            return @{ IsValid = $false; Message = "Invalid EDIPI '$edipi': must be exactly 10 numeric digits."; Target = $edipi }
+        }
     }
 
     if ([string]::IsNullOrWhiteSpace($firstNameRaw) -or $firstNameRaw -notmatch "^[A-Za-z][A-Za-z\s'\-]{0,63}$") {
@@ -342,30 +381,37 @@ function Test-UserProvisionItem {
         return @{ IsValid = $false; Message = "Invalid Rank '$rankRaw': contains disallowed characters."; Target = $edipi }
     }
 
-    $affiliationCode = switch ($componentRaw.ToUpperInvariant()) {
-        'ACTIVE'      { '117274' }
-        'ACTIVE DUTY' { '117274' }
-        'RESERVE'     { '117274' }
-        'RESERVES'    { '117274' }
-        'CIVILIAN'    { '117272' }
-        'CIV'         { '117272' }
-        default       { $null }
+    $affiliationCode = ''
+    if (-not $isEnterpriseMode) {
+        $affiliationCode = switch ($componentRaw.ToUpperInvariant()) {
+            'ACTIVE'      { '117274' }
+            'ACTIVE DUTY' { '117274' }
+            'RESERVE'     { '117274' }
+            'RESERVES'    { '117274' }
+            'CIVILIAN'    { '117272' }
+            'CIV'         { '117272' }
+            default       { $null }
+        }
+
+        if ($null -eq $affiliationCode) {
+            return @{ IsValid = $false; Message = "Invalid Component '$componentRaw': must be Active, Reserve, or Civilian."; Target = $edipi }
+        }
     }
 
-    if ($null -eq $affiliationCode) {
-        return @{ IsValid = $false; Message = "Invalid Component '$componentRaw': must be Active, Reserve, or Civilian."; Target = $edipi }
-    }
-
-    $courseInfo = Resolve-CourseMapping -Config $Config -CourseCode $courseCode
-    if (-not $courseInfo.IsValid) {
-        return @{ IsValid = $false; Message = $courseInfo.Message; Target = $edipi }
+    $overrideOu = (Get-ObjectField -InputObject $Item -Names @('OrganizationalUnit', 'TargetOuDn', 'TargetUserOuDn')).Trim()
+    $targetOu = $courseInfo.StudentUserOu
+    if (-not [string]::IsNullOrWhiteSpace($overrideOu)) {
+        if (-not (Test-SafeDistinguishedName -Value $overrideOu)) {
+            return @{ IsValid = $false; Message = "Invalid OrganizationalUnit override Distinguished Name: '$overrideOu'."; Target = $edipi }
+        }
+        $targetOu = $overrideOu
     }
 
     $firstName = ConvertTo-TitleCase -Text $firstNameRaw
     $lastName = ConvertTo-TitleCase -Text $lastNameRaw
     $displayName = Format-DisplayName -LastName $lastName -Rank $rankRaw -FirstName $firstName
     $upnDomain = if (-not [string]::IsNullOrWhiteSpace($courseInfo.UpnDomain)) { $courseInfo.UpnDomain } else { 'mil' }
-    $upn = "$edipi$affiliationCode@$upnDomain"
+    $upn = if ($isEnterpriseMode) { "$edipi@$upnDomain" } else { "$edipi$affiliationCode@$upnDomain" }
 
     $roomCode = Get-ObjectField -InputObject $Item -Names @('RoomCode', 'Room')
     if ([string]::IsNullOrWhiteSpace($roomCode)) {
@@ -383,7 +429,7 @@ function Test-UserProvisionItem {
             UserPrincipalName = $upn
             CourseCode        = $courseInfo.CourseCode
             RoomCode          = $roomCode
-            StudentUserOu     = $courseInfo.StudentUserOu
+            StudentUserOu     = $targetOu
             SecurityGroups    = @($courseInfo.SecurityGroups)
             MaxSamLength      = $courseInfo.MaxSamLength
         }
@@ -455,7 +501,7 @@ function Resolve-UserProvisionPlan {
     $ouCnMap = $ReservedCnsByOu[$ouKey]
 
     $baseCn = $Normalized.DisplayName
-    $edipiLast4 = $Normalized.Edipi.Substring($Normalized.Edipi.Length - 4, 4)
+    $edipiLast4 = if ($Normalized.Edipi.Length -ge 4) { $Normalized.Edipi.Substring($Normalized.Edipi.Length - 4, 4) } else { $Normalized.Edipi }
     $cnCandidates = @(
         $baseCn,
         "$baseCn ($edipiLast4)",
@@ -527,11 +573,14 @@ function Resolve-CourseMapping {
     }
 
     $upnDomain = 'mil'
+    $upnFormatMode = 'DodAffiliationCode'
     $maxSamLength = 20
     $namingRules = Get-ObjectPropertyRaw -InputObject $Config -Names @('NamingRules', 'namingRules')
     if ($null -ne $namingRules) {
         $dom = Get-ObjectField -InputObject $namingRules -Names @('UpnDomain', 'upnDomain')
         if (-not [string]::IsNullOrWhiteSpace($dom)) { $upnDomain = $dom.Trim() }
+        $mode = Get-ObjectField -InputObject $namingRules -Names @('UpnFormatMode', 'upnFormatMode')
+        if (-not [string]::IsNullOrWhiteSpace($mode)) { $upnFormatMode = $mode.Trim() }
         $maxLenRaw = Get-ObjectPropertyRaw -InputObject $namingRules -Names @('MaxSamAccountNameLength', 'maxSamAccountNameLength')
         if ($null -ne $maxLenRaw -and [int]$maxLenRaw -gt 0) { $maxSamLength = [int]$maxLenRaw }
     }
@@ -581,14 +630,17 @@ function Resolve-CourseMapping {
 
     $resolvedCode = Get-ObjectField -InputObject $courseObj -Names @('CourseCode', 'courseCode')
     if ([string]::IsNullOrWhiteSpace($resolvedCode)) { $resolvedCode = $CourseCode }
+    $offboardingOu = (Get-ObjectField -InputObject $courseObj -Names @('offboardingTargetOuDn', 'OffboardingTargetOuDn')).Trim()
 
     return @{
-        IsValid        = $true
-        CourseCode     = $resolvedCode
-        StudentUserOu  = $studentUserOu
-        SecurityGroups = $groups
-        UpnDomain      = $upnDomain
-        MaxSamLength   = $maxSamLength
+        IsValid               = $true
+        CourseCode            = $resolvedCode
+        StudentUserOu         = $studentUserOu
+        OffboardingTargetOuDn = $offboardingOu
+        SecurityGroups        = $groups
+        UpnDomain             = $upnDomain
+        UpnFormatMode         = $upnFormatMode
+        MaxSamLength          = $maxSamLength
     }
 }
 
@@ -672,7 +724,8 @@ function Test-SafeEndpointFqdn {
     if ($trimmed.Length -gt 253) { return $false }
     if ($trimmed -match '[/\\:@?#\s]') { return $false }
     if ([System.Net.IPAddress]::TryParse($trimmed, [ref]$null)) { return $false }
-    if ($trimmed -ieq 'localhost' -or $trimmed -like '*.localhost' -or $trimmed -like '*.local') { return $false }
+    if ($trimmed -ieq 'localhost' -or $trimmed -like '*.localhost') { return $false }
+    if ($trimmed -like '*.local' -and ($trimmed -split '\.').Count -lt 3) { return $false }
     return ($trimmed -match '^[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z][A-Za-z0-9\-]{1,62}$')
 }
 

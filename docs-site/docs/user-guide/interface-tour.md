@@ -16,7 +16,7 @@ Every workspace tab in **MCCES-IT-TOOLS** shares the top Identity Header Bar, th
   <li>
     <span className="callout-num">1</span>
     <strong>Session Identity Pills (Admin UPN · RDP Session · Pinned DC):</strong>
-    Displays your Smartcard UPN, your Windows RDP Session ID (<code>S4</code> — stamped onto your session-isolated log filename <code>audit-YYYY-MM-DD-S4-jsmith.jsonl</code>), and the pinned Domain Controller FQDN (<code>dc01.corp.example.mil</code>) passed via <code>-Server</code> to eliminate AD replication lag.
+    Displays your Smartcard UPN, your Windows RDP Session ID (<code>S4</code> — stamped onto your session-isolated log filename <code>audit-YYYY-MM-DD-S4-jsmith.jsonl</code>), and the pinned Domain Controller FQDN (<code>dc01.corp.example.local</code>) passed via <code>-Server</code> to eliminate AD replication lag.
   </li>
   <li>
     <span className="callout-num">2</span>
@@ -30,13 +30,15 @@ Every workspace tab in **MCCES-IT-TOOLS** shares the top Identity Header Bar, th
   </li>
   <li>
     <span className="callout-num">4</span>
-    <strong>Five Operational Tabs:</strong>
+    <strong>Seven Operational Tabs (v2.0.1):</strong>
     <ul>
-      <li><strong>1. Bulk Class Users:</strong> Student onboarding &amp; Class Teardown across AD, Exchange SE, and Cisco Jabber CSF.</li>
-      <li><strong>2. Computer Lifecycle:</strong> Spreadsheet import, Quick Serial barcode paste (<code>XXXX-WKS-BBBB</code>), and full Room Rebuild with BitLocker subtree cleanup.</li>
-      <li><strong>3. Recovery Vault:</strong> Ticket-gated Windows LAPS &amp; BitLocker key lookup with 30-second clipboard auto-clear.</li>
-      <li><strong>4. Instructor 8811 Room Swap:</strong> Single-room assignment or A ↔ B dual-room phone swap via CUCM 15.0 AXL SOAP.</li>
-      <li><strong>5. Settings &amp; Mappings:</strong> Course/Room/DN-Pool configuration, 1-click config rollback, and Lead Admin Core Security controls.</li>
+      <li><strong>1. Bulk Class Users:</strong> Student onboarding, dynamic nested child-OU discovery, <code>+ Create Sub-OU</code>, and Class Teardown.</li>
+      <li><strong>2. Computer Lifecycle:</strong> Spreadsheet import, Quick Serial barcode paste (<code>XXXX-WKS-BBBB</code>), optional DNS/DHCP/escrow check, and BitLocker subtree cleanup.</li>
+      <li><strong>3. Recovery Vault:</strong> Encrypted Windows LAPS + history, Room Escrow Health Scan, multi-key BitLocker recovery, and gated Online PIN Reset.</li>
+      <li><strong>4. Room Swap (8811):</strong> Single-room or A ↔ B swap via CUCM 15.0 AXL SOAP + inline DHCP Option <code>150</code> quick-check.</li>
+      <li><strong>5. GPO Inspector (Read-Only):</strong> Native <code>gPLink</code> precedence chain, <code>tokenGroups</code> Security Filtering, XML keyword search, and Simulated RSoP.</li>
+      <li><strong>6. Network Diagnostics (DNS &amp; DHCP):</strong> Read-Only DNS Explorer, DHCP Scope Dashboard &amp; gated reservations, and 360° Host Lookup.</li>
+      <li><strong>7. Settings &amp; Mappings:</strong> Four Clear-Box cards, Sync AD Health GUID drift detection, Granular RBAC Matrix, and 1-click config rollback.</li>
     </ul>
   </li>
   <li>

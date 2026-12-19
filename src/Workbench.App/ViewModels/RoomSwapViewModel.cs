@@ -19,6 +19,8 @@ public sealed class RoomSwapViewModel : ObservableObject
     private OperationalMappingsConfig _mappings;
     private CoreSecurityConfig _securityConfig;
     private PluginManifest? _cucmPlugin;
+    private readonly PluginManifest? _dhcpPlugin;
+    private string _dhcpQuickCheckSummary = string.Empty;
 
     private bool _isTwoRoomSwapMode;
     private InstructorProfileConfig? _selectedInstructor;
@@ -35,7 +37,8 @@ public sealed class RoomSwapViewModel : ObservableObject
         IPluginExecutionService pluginService,
         IUserSessionContext sessionContext,
         ActionConsoleViewModel console,
-        PluginManifest? cucmPlugin = null)
+        PluginManifest? cucmPlugin = null,
+        PluginManifest? dhcpPlugin = null)
     {
         _mappings = mappings ?? throw new ArgumentNullException(nameof(mappings));
         _securityConfig = securityConfig ?? throw new ArgumentNullException(nameof(securityConfig));
@@ -43,9 +46,11 @@ public sealed class RoomSwapViewModel : ObservableObject
         _sessionContext = sessionContext ?? throw new ArgumentNullException(nameof(sessionContext));
         _console = console ?? throw new ArgumentNullException(nameof(console));
         _cucmPlugin = cucmPlugin;
+        _dhcpPlugin = dhcpPlugin;
 
         RunDryRunCommand = new AsyncRelayCommand(RunDryRunAsync, () => !IsBusy);
         ExecuteCommand = new AsyncRelayCommand(ExecuteSwapAsync, () => !IsBusy && HasCompletedDryRun);
+        CheckDhcpOption150Command = new AsyncRelayCommand(CheckDhcpOption150Async, () => !IsBusy);
 
         RefreshMappings(_mappings, _securityConfig, _cucmPlugin);
     }
@@ -293,6 +298,47 @@ public sealed class RoomSwapViewModel : ObservableObject
             {
                 _console.AppendEntry("OK", 2020, "SwapRoom8811", DestinationRoom?.RoomCode ?? RoomA?.RoomCode, $"Executed {PreviewSummary}");
             }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public string DhcpQuickCheckSummary
+    {
+        get => _dhcpQuickCheckSummary;
+        private set => SetProperty(ref _dhcpQuickCheckSummary, value);
+    }
+
+    public AsyncRelayCommand CheckDhcpOption150Command { get; }
+
+    public async Task CheckDhcpOption150Async()
+    {
+        var mac = DestinationRoom?.InstructorPhoneMac ?? RoomA?.InstructorPhoneMac;
+        if (string.IsNullOrWhiteSpace(mac))
+        {
+            DhcpQuickCheckSummary = "No SEP<MAC> assigned for selected room.";
+            return;
+        }
+        if (_dhcpPlugin is null)
+        {
+            DhcpQuickCheckSummary = "Mod.DHCP plugin is not loaded.";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var env = CombinedConfigEnvelope.Build(_securityConfig, _mappings);
+            var ctx = BuildJobContext(whatIf: true) with { ActionName = "SearchLeases" };
+            var leaseRes = await _pluginService.InvokeActionAsync(_dhcpPlugin, ctx, "SearchLeases", [new Dictionary<string, object?> { ["Query"] = mac }], env);
+            var dashRes = await _pluginService.InvokeActionAsync(_dhcpPlugin, ctx with { ActionName = "GetScopeDashboard" }, "GetScopeDashboard", [new Dictionary<string, object?>()], env);
+            foreach (var r in leaseRes.Concat(dashRes)) _console.RecordStepResult(r);
+
+            var leaseMsg = leaseRes.FirstOrDefault()?.Message ?? "No lease data.";
+            var optMsg = dashRes.FirstOrDefault()?.Message ?? "No scope Option 150 data.";
+            DhcpQuickCheckSummary = $"{mac} | {leaseMsg} | {optMsg}";
         }
         finally
         {

@@ -63,3 +63,11 @@ flowchart LR
     S1 --> S2["3. Mod.Exchange\nDisable-Mailbox on Pinned DC (3005)"]
     S2 --> S3["4. Mod.ADUsers\nDisable-ADAccount & Stamp Audit Desc (2003)"]
 ```
+
+
+## v2.0.1 Additions — Dynamic Child OUs, Security Group Chips & Offboarding Move
+
+- **Dynamic Nested Child-OU Discovery:** Pick a parent Course/Program OU, then click **Refresh OUs** to populate nested cohort sub-OUs (e.g., `Cohort-01`, `Overflow-Cohorts / Cohort-01.5`) straight from Active Directory without editing JSON.
+- **RBAC-Gated `+ Create Sub-OU`:** Operators in `rbac.matrix.createSubOu` (default `SG-IT-LeadAdmins` / `SG-IT-AccountAdmins`) can create a new child OU directly from Tab 1.
+- **Security Group Chips:** Displays the selected course's assigned `defaultSecurityGroups` as clear tag pills before Pre-Flight Dry-Run.
+- **Optional Offboarding Move (`OffboardingTargetOuDn`):** When configured in Settings Box 4, Class Teardown (`DisableUser`) automatically moves disabled accounts to the quarantine/offboarding OU via `Move-ADObject`.

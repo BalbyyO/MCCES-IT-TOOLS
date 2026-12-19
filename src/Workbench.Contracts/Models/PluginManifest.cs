@@ -16,4 +16,5 @@ public sealed record PluginManifest
     public bool RequiresElevation { get; init; }
     public IReadOnlyList<string> RequiredRoles { get; init; } = [];
     public IReadOnlyList<string> SupportedActions { get; init; } = [];
+    public IReadOnlyList<string> Capabilities { get; init; } = [];
 }

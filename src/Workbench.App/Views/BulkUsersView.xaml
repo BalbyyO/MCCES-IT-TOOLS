@@ -9,50 +9,87 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Course / Room / Class / Services Bar -->
-        <Border Grid.Row="0"
-                Background="{DynamicResource BgSurfaceBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}"
-                BorderThickness="1"
-                CornerRadius="6"
-                Padding="12"
-                Margin="0,0,0,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="160" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+        <!-- Course / Room / Class / Services + Dynamic Child-OU Bar -->
+        <Border Grid.Row="0" Style="{StaticResource ClearBoxCardStyle}" Margin="0,0,0,10">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                    <TextBlock Text="Course" FontWeight="SemiBold" Margin="0,0,0,4" />
-                    <ComboBox ItemsSource="{Binding Courses}"
-                              SelectedItem="{Binding SelectedCourse}"
-                              DisplayMemberPath="DisplayName" />
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                    <TextBlock Text="Room #" FontWeight="SemiBold" Margin="0,0,0,4" />
-                    <ComboBox ItemsSource="{Binding Rooms}"
-                              SelectedItem="{Binding SelectedRoom}"
-                              DisplayMemberPath="RoomCode" />
-                </StackPanel>
-
-                <StackPanel Grid.Column="2" Margin="0,0,14,0">
-                    <TextBlock Text="Class #" FontWeight="SemiBold" Margin="0,0,0,4" />
-                    <TextBox Text="{Binding ClassId, UpdateSourceTrigger=PropertyChanged}" />
-                </StackPanel>
-
-                <StackPanel Grid.Column="3" VerticalAlignment="Bottom">
-                    <TextBlock Text="Target Services" FontWeight="SemiBold" Margin="0,0,0,4" />
-                    <StackPanel Orientation="Horizontal">
-                        <CheckBox Content="AD User (Smartcard Required)" IsChecked="{Binding ProvisionAdUser}" Margin="0,0,12,0" />
-                        <CheckBox Content="Exchange SE Mailbox" IsChecked="{Binding ProvisionExchangeMailbox}" Margin="0,0,12,0" />
-                        <CheckBox Content="Cisco Jabber CSF" IsChecked="{Binding ProvisionCiscoJabberCsf}" />
+                    <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                        <TextBlock Text="Course / Program" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding Courses}"
+                                  SelectedItem="{Binding SelectedCourse}"
+                                  DisplayMemberPath="DisplayName" />
                     </StackPanel>
-                </StackPanel>
-            </Grid>
+
+                    <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                        <TextBlock Text="Room #" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding Rooms}"
+                                  SelectedItem="{Binding SelectedRoom}"
+                                  DisplayMemberPath="RoomCode" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                        <TextBlock Text="Class #" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding ClassId, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3" VerticalAlignment="Bottom">
+                        <TextBlock Text="Target Services" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="AD User (Smartcard Required)" IsChecked="{Binding ProvisionAdUser}" Margin="0,0,12,0" />
+                            <CheckBox Content="Exchange SE Mailbox" IsChecked="{Binding ProvisionExchangeMailbox}" Margin="0,0,12,0" />
+                            <CheckBox Content="Cisco Jabber CSF" IsChecked="{Binding ProvisionCiscoJabberCsf}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Dynamic Nested Child-OU Selector + Create Sub-OU + Group Chips -->
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="260" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="160" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <ComboBox Grid.Column="0"
+                              ItemsSource="{Binding ChildOuOptions}"
+                              SelectedItem="{Binding SelectedChildOu}"
+                              DisplayMemberPath="RelativePath"
+                              ToolTip="Target Cohort / Nested Child OU (discovered live from AD)"
+                              Margin="0,0,6,0" />
+                    <Button Grid.Column="1" Content="Refresh OUs" Command="{Binding RefreshChildOusCommand}" Margin="0,0,10,0" />
+                    <TextBox Grid.Column="2"
+                             Text="{Binding NewSubOuName, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="New Sub-OU name (RBAC gated)"
+                             Margin="0,0,6,0" />
+                    <Button Grid.Column="3" Content="+ Create Sub-OU" Command="{Binding CreateSubOuCommand}" Margin="0,0,12,0" />
+                    <ItemsControl Grid.Column="4" ItemsSource="{Binding CourseSecurityGroupChips}" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource StatusPillStyle}"
+                                        Background="{DynamicResource ReadOnlyPillBgBrush}"
+                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        Margin="0,0,6,2">
+                                    <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource ReadOnlyPillFgBrush}" />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </StackPanel>
         </Border>
 
         <!-- Drag-and-Drop Upload + Paste-from-Excel Grid -->

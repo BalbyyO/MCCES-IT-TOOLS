@@ -15,7 +15,7 @@ function Get-PluginManifest {
     return @{
         Id                = 'Mod.ADComputers'
         Name              = 'AD Computer Provisioning & Rebuild'
-        Version           = '1.0.1'
+        Version           = '2.0.1'
         Description       = 'Creates and rebuilds classroom workstations (XXXX-WKS-BBBB) with read-only BitLocker child detection and audited recursive subtree purge.'
         Author            = 'MCCES-IT-TOOLS'
         Category          = 'Workstations'
@@ -595,7 +595,8 @@ function Test-SafeEndpointFqdn {
     if ($trimmed.Length -gt 253) { return $false }
     if ($trimmed -match '[/\\:@?#\s]') { return $false }
     if ([System.Net.IPAddress]::TryParse($trimmed, [ref]$null)) { return $false }
-    if ($trimmed -ieq 'localhost' -or $trimmed -like '*.localhost' -or $trimmed -like '*.local') { return $false }
+    if ($trimmed -ieq 'localhost' -or $trimmed -like '*.localhost') { return $false }
+    if ($trimmed -like '*.local' -and ($trimmed -split '\.').Count -lt 3) { return $false }
     return ($trimmed -match '^[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z][A-Za-z0-9\-]{1,62}$')
 }
 

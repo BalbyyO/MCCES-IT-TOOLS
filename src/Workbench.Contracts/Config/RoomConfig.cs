@@ -9,6 +9,7 @@ public sealed record RoomConfig
     public string Building { get; init; } = string.Empty;
     public required string SectionPrefix { get; init; }
     public required string TargetComputerOuDn { get; init; }
+    public Guid? TargetComputerOuGuid { get; init; }
     public string? VlanName { get; init; }
     public int SeatCapacity { get; init; }
     public string? InstructorPhoneMac { get; init; }

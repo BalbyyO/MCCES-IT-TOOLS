@@ -1,53 +1,81 @@
 ---
-id: event-id-catalog
-title: Event ID Catalog (1001–4099)
+title: Event ID Catalog (1001–7099)
 sidebar_position: 1
+description: Complete reference of every MCCES-IT-TOOLS v2.0.1 JSONL and Windows Event Log Event ID.
 ---
 
-# Complete Event ID Catalog (`1001`–`4099`)
+# Event ID Catalog (`1001–7099`)
 
-All events are written as strict single-line UTF-8 JSONL to `C:\ProgramData\MCCES-IT-TOOLS\Logs\audit-YYYY-MM-DD-S{sessionId}-{safeSam}.jsonl`. Events marked **Windows Event Log Mirrored** are also written safely to the Windows `Application` log under source `MCCES-IT-TOOLS`.
+Every action performed in **MCCES-IT-TOOLS v2.0.1** emits strict single-line UTF-8 JSONL to per-RDP-session logs (`audit-YYYY-MM-DD-S{sessionId}-{safeSam}.jsonl`) for **VMware Aria Operations for Logs** ingestion. Security-critical Event IDs are also mirrored to the Windows Application Event Log (source: `MCCES-IT-TOOLS`).
 
-## Core & Security Events (`1000`–`1099`)
+## Core Security & Configuration (`1001–1041`)
 
-| Event ID | Canonical Name | Source | Severity | Windows Event Log Mirrored | Description & Telemetry Meaning |
-| --- | --- | --- | --- | --- | --- |
-| **`1001`** | `SessionSecurityStart` | `Workbench.Core` / `App` | Info / Security | **Yes** (Default) | Jump Box operator session initialized or config reloaded with Pinned DC context. |
-| **`1010`** | `PluginSignatureBlocked` | `Workbench.PluginHost` | Critical / Security | **Yes** (Default) | Authenticode check blocked loading a `.psd1`/`.psm1` plugin due to missing/invalid signature, disallowed thumbprint, or missing timestamp. |
-| **`1030`** | `OperationalConfigSaved` | `ConfigManager` | Info | No | Tier 2 `operational-mappings.json` atomically saved after SHA-256 optimistic concurrency check and backup rotation. |
-| **`1035`** | `CoreSecurityConfigSaved` | `ConfigManager` | Security | **Yes** (Default) | Lead Admin modified Tier 1 `core-security.json`. Triggers immediate Aria security alert. |
-| **`1036`** | `ConfigOutOfBandEditDetected` | `ConfigManager` | Critical / Security | **Yes** (Default) | Live SHA-256 checksum mismatched the `.sha256` sidecar file (external editor modification / potential tampering). |
+| Event ID | Mirrored | Severity | Meaning |
+| --- | --- | --- | --- |
+| `1001` | Yes | Info | Workbench session start / configuration reload. |
+| `1010` | Yes | Critical | Authenticode signature verification blocked an unsigned/tampered PowerShell plugin. |
+| `1030` | No | Info | `operational-mappings.json` saved atomically. |
+| `1035` | Yes | Security | `core-security.json` saved by a Lead Admin. |
+| `1036` | Yes | Critical | Out-of-band edit / SHA-256 sidecar mismatch detected. |
+| `1040` | No | Warning | AD object GUID path drift detected during Sync AD Health. |
+| `1041` | No | Info | Drifted AD path accepted or RBAC-gated child sub-OU created. |
 
-## Active Directory Plugin Events (`2000`–`2099`)
+## Active Directory Provisioning & Recovery (`2000–2057`)
 
-| Event ID | Plugin | Step / Action | Severity | Windows Event Log Mirrored | Description |
-| --- | --- | --- | --- | --- | --- |
-| **`2000`** | Core / `Mod.ADUsers` / `Mod.ADComputers` / `Mod.ADRecovery` | `PluginStepSucceeded` / `PreFlight` | Info | No | Read-only pre-flight check or generic plugin step succeeded cleanly. |
-| **`2001`** | Core / `Mod.ADUsers` | `PluginStepFailed` / `CreateUser` | Info / Error | No | In `Mod.ADUsers`: AD user provisioned cleanly (`SmartcardLogonRequired = $true`, zero static passwords). In core logging: failed plugin step fallback. |
-| **`2002`** | `Mod.ADUsers` | `PreFlight` (`SamIncremented`) | Warning | No | Base `{first}.{last}` collided in AD; pre-flight automatically reserved the next numeric suffix (`[SAM+]`). |
-| **`2003`** | `Mod.ADUsers` | `DisableUser` | Info | No | Class Teardown disabled the student AD user account on the Pinned DC and stamped offboarding metadata into `Description`. |
-| **`2010`** | `Mod.ADComputers` | `CreateComputer` | Info | No | Created fresh `XXXX-WKS-BBBB` workstation object inside the target Room Computer OU with audit metadata. |
-| **`2015`** | Core / `Mod.ADComputers` | `SecretAccess` / `PurgeComputer` | Security | **Yes** (Default) | Recursive AD computer + `msFVE-RecoveryInformation` BitLocker child subtree purge (`BeforeState` logs child GUIDs only; never passwords) or secret access event. Monitored by Aria for spike &gt; 15 in 10m. |
-| **`2050`** | Core / `Mod.ADUsers` / `Mod.ADComputers` / `Mod.ADRecovery` | `GetLaps` / `HighImpactActionFailure` | Info / Error / Security | **Yes** (Default) | Windows/legacy LAPS secret lookup (`GetLaps` — ticket required, password redacted in log) or high-impact AD plugin failure / blocked validation. |
-| **`2051`** | `Mod.ADRecovery` | `ForceExpireLaps` | Security | No | Operator forced LAPS password expiration/rotation on target computer after support ticket use. |
-| **`2055`** | Core / `Mod.ADRecovery` | `ConfigRollbackExecuted` / `GetBitLocker` | Security | **Yes** (Default) | Either a 1-click Config Rollback executed in `ConfigManager` OR a BitLocker recovery password lookup (`GetBitLocker` — 48-digit key redacted) completed. |
+| Event ID | Mirrored | Severity | Meaning |
+| --- | --- | --- | --- |
+| `2000` | No | Info | Pre-flight dry-run succeeded. |
+| `2001` | No | Info | AD user created (`SmartcardLogonRequired = $true`). |
+| `2002` | No | Warning | `sAMAccountName` collision resolved via numeric suffix. |
+| `2003` | No | Info | AD user disabled during Class Teardown (optionally moved to `OffboardingTargetOuDn`). |
+| `2010` | No | Info | AD computer object created (`XXXX-WKS-BBBB`). |
+| `2015` | Yes | Security | Recursive AD computer + `msFVE-RecoveryInformation` subtree purge (GUIDs only; zero keys logged). |
+| `2050` | Yes | Security | LAPS credential lookup (`GetLaps`) or high-impact failure. |
+| `2051` | No | Security | LAPS password force-expired (`ForceExpireLaps`). |
+| `2052` | No | Security | Windows LAPS password history retrieved (`-IncludeHistory`, secrets in `TransientSecrets` only). |
+| `2053` | Yes | Security | Encrypted Windows LAPS decryption denied (verify LAPS Decryptor RBAC group). |
+| `2055` | Yes | Security | BitLocker 48-digit recovery password retrieved (GUID logged; password in `TransientSecrets` only). |
+| `2056` | No | Info | Read-only Room Escrow Health Scan or 360° Host Metadata lookup (zero secrets). |
+| `2057` | Yes | Security | Online atomic BitLocker PIN reset executed (`Win32_EncryptableVolume.ChangePIN`; PIN never logged). |
 
-## Exchange SE 15.2 Events (`3000`–`3099`)
+## Exchange SE & Cisco CUCM (`3001–4099`)
 
-| Event ID | Plugin | Step / Action | Severity | Description |
-| --- | --- | --- | --- | --- |
-| **`3000`** | `Mod.Exchange` | `PreFlight` | Info / Warning | Verifies Kerberos WinRM reachability and checks whether mailbox already exists (`AlreadyExists` / `Ready`). |
-| **`3001`** | `Mod.Exchange` | `EnableMailbox` | Info | Enables Exchange SE mailbox on `-DomainController $Context.PinnedDcFqdn` with auto-balanced DB selection and adds user to Course distribution group. |
-| **`3005`** | `Mod.Exchange` | `DisableMailbox` | Info | Disables mailbox cleanly during Class Teardown (`RemotePSSession` disposed in `finally`). |
-| **`3099`** | `Mod.Exchange` | Any Exchange Error | Error | Exchange validation, Kerberos session, TLS trust, or cmdlet failure translated into operator fix guidance. |
+| Event ID | Meaning |
+| --- | --- |
+| `3001` / `3005` / `3099` | Exchange SE mailbox enabled / disabled / error. |
+| `4001` / `4005` / `4010` / `4099` | Cisco CUCM Jabber CSF provisioned / LDAP sync / 8811 Room Swap / redacted SOAP fault. |
 
-## Cisco CUCM 15.0 Events (`4000`–`4099`)
+## GPO Inspector — Strictly Read-Only (`5001–5099`)
 
-| Event ID | Plugin | Step / Action | Severity | Description |
-| --- | --- | --- | --- | --- |
-| **`4000`** | `Mod.CiscoCUCM` | `PreFlight` | Info | Validates AXL 15.0 HTTPS reachability (`8443`), DPAPI-NG decryption, DN pool headroom, and target `SEP<MAC>` existence. |
-| **`4001`** | `Mod.CiscoCUCM` | `ProvisionJabber` | Info | Allocates free DN (`addLine`), creates `CSF<sAMAccountName>` phone (`addPhone`), and binds End User (`updateUser`) with `InitiatorUpn` audit description. |
-| **`4005`** | `Mod.CiscoCUCM` | `LdapSync` | Info | Executes CUCM `doLdapSync` when `triggerLdapSyncOnProvision = true`. |
-| **`4010`** | `Mod.CiscoCUCM` | `SwapInstructorRoom` | Info | Updates classroom Cisco 8811 (`DirectAxlSwap` `updatePhone` + `applyPhone` without reboot, or `ExtensionMobility`) for single move or A ↔ B swap. |
-| **`4015`** | `Mod.CiscoCUCM` | `TeardownUserPhones` | Info | Removes graduated student `CSF<sAMAccountName>` devices and frees assigned directory numbers during Class Teardown. |
-| **`4099`** | `Mod.CiscoCUCM` | Any CUCM / AXL Error | Error | AXL SOAP fault, HTTPS TLS validation failure, DPAPI decryption failure, or exhausted DN pool. |
+| Event ID | Meaning |
+| --- | --- |
+| `5001` | Object GPO precedence lookup (`InspectObject`). |
+| `5002` | GPO XML keyword search (`KeywordSearch`, per-GUID cached). |
+| `5003` | Simulated RSoP (Computer + User side-by-side). |
+| `5004` | Offline HTML/CSV GPO report export (CSV formula-sanitized). |
+| `5099` | GPO Inspector validation or execution error. |
+
+## DNS Explorer — Strictly Read-Only (`6001–6099`)
+
+| Event ID | Meaning |
+| --- | --- |
+| `6001` | Multi-zone DNS record search (`SearchRecords`). |
+| `6002` | Forward ↔ Reverse (`A` ↔ `PTR`) mismatch detection. |
+| `6003` | Duplicate IPv4 `A` record scan. |
+| `6004` | Stale / aging dynamic DNS record scan. |
+| `6005` | AD ↔ DNS orphan computer cross-check. |
+| `6099` | DNS Explorer validation or CIM/WSMan error. |
+
+## DHCP Diagnostics & Gated Writes (`7001–7099`)
+
+| Event ID | Mirrored | Severity | Meaning |
+| --- | --- | --- | --- |
+| `7001` | No | Info | Lease search (`Hostname`, `IP`, `MAC`, `SEP<MAC>`). |
+| `7002` | No | Info | Scope utilization dashboard & Options `003`/`006`/`015`/`066`/`067`/`150`. |
+| `7003` | No | Warning | `BAD_ADDRESS` conflict scan. |
+| `7010` | Yes | Security | Active lease converted to static reservation (`SG-IT-DhcpAdmins`). |
+| `7011` | Yes | Security | Static DHCP reservation created. |
+| `7012` | Yes | Security | Static DHCP reservation removed. |
+| `7013` | Yes | Security | Stale or `BAD_ADDRESS` lease cleared. |
+| `7014` | Yes | Security | DHCP failover scope replication triggered (`CimSession`). |
+| `7099` | No | Error | DHCP validation or CIM/WSMan error. |

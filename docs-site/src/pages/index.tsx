@@ -21,6 +21,7 @@ const pillars: PillarItem[] = [
       {label: 'Prerequisites & STIG Baseline →', to: '/docs/install/prerequisites'},
       {label: 'Jump Box Deployment & Setup →', to: '/docs/install/jumpbox-setup'},
       {label: 'First-Run Tier 1 & Tier 2 Config →', to: '/docs/install/first-run-configuration'},
+      {label: 'Adapting to Your Organization →', to: '/docs/install/adapting-to-your-org'},
     ],
   },
   {
@@ -31,8 +32,9 @@ const pillars: PillarItem[] = [
     links: [
       {label: 'Workbench Interface Tour →', to: '/docs/user-guide/interface-tour'},
       {label: 'Bulk Class Users & Teardown →', to: '/docs/user-guide/bulk-class-users'},
-      {label: 'Computer Lifecycle & BitLocker Purge →', to: '/docs/user-guide/computer-lifecycle'},
-      {label: 'Recovery Vault & 8811 Room Swap →', to: '/docs/user-guide/recovery-vault'},
+      {label: 'GPO Inspector (Read-Only) →', to: '/docs/user-guide/gpo-inspector'},
+      {label: 'DNS, DHCP & 360° Host Lookup →', to: '/docs/user-guide/network-diagnostics'},
+      {label: 'Recovery Vault & PIN Reset →', to: '/docs/user-guide/recovery-vault'},
     ],
   },
   {
@@ -43,7 +45,7 @@ const pillars: PillarItem[] = [
     links: [
       {label: 'Upgrades & Release Re-Signing →', to: '/docs/maintenance/upgrades-and-signing'},
       {label: 'Aria Logs Alert Triage Runbooks →', to: '/docs/maintenance/aria-alerts-runbook'},
-      {label: 'Complete Event ID Catalog (1001–4099) →', to: '/docs/reference/event-id-catalog'},
+      {label: 'Complete Event ID Catalog (1001–7099) →', to: '/docs/reference/event-id-catalog'},
       {label: 'Air-Gapped IIS Intranet Hosting →', to: '/docs/reference/iis-hosting'},
     ],
   },
@@ -56,11 +58,11 @@ export default function Home(): React.JSX.Element {
       description="Comprehensive administrator & operator manual for MCCES-IT-TOOLS on DISA STIG-hardened Windows Server 2022.">
       <header className={styles.heroBanner}>
         <div className="container">
-          <div className={styles.heroBadge}>Air-Gapped · Smartcard-Enforced · .NET 10 + PowerShell 7.6</div>
+          <div className={styles.heroBadge}>v2.0.1 · Air-Gapped · Smartcard-Enforced · .NET 10 + PowerShell 7.6</div>
           <h1 className={styles.heroTitle}>MCCES-IT-TOOLS Documentation</h1>
           <p className={styles.heroSubtitle}>
-            Complete installation, security hardening, sustainment runbooks, and annotated day-to-day operator guides for
-            multi-admin Windows Server 2022 Jump Box operations across Active Directory, Exchange SE 15.2, and Cisco CUCM 15.0.
+            Unified Tier 1 / Tier 2 Jump-Box Operations Console documentation covering Active Directory, Read-Only GPO Inspector,
+            DNS &amp; DHCP Diagnostics, Encrypted LAPS &amp; BitLocker Recovery, Exchange SE 15.2, and Cisco CUCM 15.0.
           </p>
           <div className={styles.buttons}>
             <Link className="button button--primary button--lg" to="/docs/install/jumpbox-setup">

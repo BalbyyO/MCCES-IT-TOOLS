@@ -46,3 +46,8 @@ Use **Tab 4 — Instructor 8811 Room Swap (`Mod.CiscoCUCM`)** to move an instruc
     Unlocked only after a passing Dry-Run Preview. Executes the CUCM AXL transaction (`Event ID 4010`), stamps the room's updated instructor metadata in logs, and cleans up AXL session memory immediately.
   </li>
 </ol>
+
+
+## v2.0.1 Addition — Inline DHCP Lease & Option 150 Quick-Check
+
+Click **Check DHCP Lease & Option 150** in the bottom action bar before swapping a room to verify the destination Cisco 8811 phone's active DHCP lease (`SEP<MAC>`) and confirm **Option `150`** TFTP server configuration (`Mod.DHCP` Events `7001`/`7002`).

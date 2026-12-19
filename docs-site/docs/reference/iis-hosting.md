@@ -44,7 +44,7 @@ New-Website -Name 'mcces-it-tools-docs' `
     -PhysicalPath 'C:\inetpub\wwwroot\mcces-it-tools-docs' `
     -Port 443 `
     -Protocol https `
-    -HostHeader 'workbench-docs.corp.example.mil'
+    -HostHeader 'workbench-docs.corp.example.local'
 ```
 
 ## Included IIS Security Headers (`static/web.config`)

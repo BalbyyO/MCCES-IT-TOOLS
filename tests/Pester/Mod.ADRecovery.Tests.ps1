@@ -13,6 +13,24 @@ BeforeAll {
     if (-not (Get-Command -Name 'Set-ADComputer' -ErrorAction SilentlyContinue)) {
         function global:Set-ADComputer { param($Identity, $Replace, $Server, [bool]$Confirm) }
     }
+    if (-not (Get-Command -Name 'Get-LapsADPassword' -ErrorAction SilentlyContinue)) {
+        function global:Get-LapsADPassword { param($Identity, $DomainController, [switch]$AsPlainText, [switch]$IncludeHistory) }
+    }
+    if (-not (Get-Command -Name 'New-CimSessionOption' -ErrorAction SilentlyContinue)) {
+        function global:New-CimSessionOption { param($Protocol) }
+    }
+    if (-not (Get-Command -Name 'New-CimSession' -ErrorAction SilentlyContinue)) {
+        function global:New-CimSession { param($ComputerName, $Authentication, $SessionOption, $OperationTimeoutSec) }
+    }
+    if (-not (Get-Command -Name 'Remove-CimSession' -ErrorAction SilentlyContinue)) {
+        function global:Remove-CimSession { param($CimSession) }
+    }
+    if (-not (Get-Command -Name 'Get-CimInstance' -ErrorAction SilentlyContinue)) {
+        function global:Get-CimInstance { param($CimSession, $Namespace, $ClassName, $Filter) }
+    }
+    if (-not (Get-Command -Name 'Invoke-CimMethod' -ErrorAction SilentlyContinue)) {
+        function global:Invoke-CimMethod { param($InputObject, $MethodName, $Arguments) }
+    }
 
     Import-Module -Name $script:ManifestPath -Force
 }
@@ -232,5 +250,115 @@ Describe 'Mod.ADRecovery' {
         $badKey = Invoke-PluginAction -Context $blCtx -Items @([PSCustomObject]@{ RecoveryKeyId = 'ABC)(*' }) -Config $script:Config
         $badKey[0].Success | Should -BeFalse
         $badKey[0].Status | Should -Be 'FAILED'
+    }
+
+    It 'prioritizes Encrypted Windows LAPS via -DomainController -AsPlainText and emits 2053 when unauthorized' {
+        Mock -ModuleName Mod.ADRecovery Get-ADComputer {
+            return [PSCustomObject]@{
+                Name                        = 'PRGA-WKS-0042'
+                DistinguishedName           = 'CN=PRGA-WKS-0042,OU=Program-A-Workstations,DC=corp,DC=example,DC=local'
+                'msLAPS-EncryptedPassword'  = [byte[]]@(1, 2, 3, 4)
+                'msLAPS-Password'           = '{"n":"LocalAdmin","p":"ShouldNotWin"}'
+            }
+        }
+        Mock -ModuleName Mod.ADRecovery Get-LapsADPassword {
+            param($DomainController, [switch]$AsPlainText)
+            $DomainController | Should -Be 'dc01.corp.example.mil'
+            $AsPlainText.IsPresent | Should -BeTrue
+            return [PSCustomObject]@{
+                Password            = 'EncLaps#Pass42'
+                Account             = 'LocalAdmin'
+                ExpirationTime      = [datetime]::UtcNow.AddDays(14)
+                DecryptionStatus    = 'Success'
+                AuthorizedDecryptor = 'CORP\SG-IT-LapsDecryptors'
+            }
+        }
+
+        $res = Invoke-PluginAction -Context $script:Context -Items @('PRGA-WKS-0042') -Config $script:Config
+        $res[0].Success | Should -BeTrue
+        $res[0].AfterState.SchemaType | Should -Be 'WindowsLapsEncrypted'
+        $res[0].TransientSecrets['LapsPassword'] | Should -Be 'EncLaps#Pass42'
+
+        Mock -ModuleName Mod.ADRecovery Get-LapsADPassword {
+            return [PSCustomObject]@{ Password = ''; DecryptionStatus = 'Unauthorized'; AuthorizedDecryptor = 'CORP\SG-IT-LapsDecryptors' }
+        }
+        $denied = Invoke-PluginAction -Context $script:Context -Items @('PRGA-WKS-0042') -Config $script:Config
+        $denied[0].Success | Should -BeFalse
+        $denied[0].EventId | Should -Be 2053
+    }
+
+    It 'retrieves LAPS history (2052) with secrets strictly in TransientSecrets and scans room escrow (2056) with zero secrets' {
+        Mock -ModuleName Mod.ADRecovery Get-ADComputer {
+            return @([PSCustomObject]@{
+                Name                       = 'PRGA-WKS-0042'
+                DistinguishedName          = 'CN=PRGA-WKS-0042,OU=Program-A-Workstations,DC=corp,DC=example,DC=local'
+                OperatingSystem            = 'Windows 11 Enterprise'
+                'msLAPS-EncryptedPassword' = [byte[]]@(1, 2)
+            })
+        }
+        Mock -ModuleName Mod.ADRecovery Get-ADObject { return @() }
+        Mock -ModuleName Mod.ADRecovery Get-LapsADPassword {
+            param([switch]$IncludeHistory)
+            $IncludeHistory.IsPresent | Should -BeTrue
+            return @([PSCustomObject]@{ Password = 'OldSecret!99'; Account = 'LocalAdmin'; PasswordUpdateTime = [datetime]::UtcNow.AddDays(-30); DecryptionStatus = 'Success' })
+        }
+
+        $histRes = Invoke-PluginAction -Context $script:Context -ActionName 'GetLapsHistory' -Items @('PRGA-WKS-0042') -Config $script:Config
+        $histRes[0].EventId | Should -Be 2052
+        $histRes[0].TransientSecrets['LapsHistory_0'] | Should -Be 'OldSecret!99'
+        ($histRes[0].AfterState | ConvertTo-Json -Depth 5) | Should -Not -Match 'OldSecret!99'
+
+        $noTicket = $script:Context | Select-Object *
+        $noTicket.ReasonTicket = ''
+        $escrow = Invoke-PluginAction -Context $noTicket -ActionName 'ScanRoomEscrow' -Items @([PSCustomObject]@{ RoomOu = 'OU=Program-A-Workstations,DC=corp,DC=example,DC=local' }) -Config $script:Config
+        $escrow[0].Success | Should -BeTrue
+        $escrow[0].EventId | Should -Be 2056
+        $escrow[0].AfterState.MissingBitLockerCount | Should -Be 1
+        $escrow[0].TransientSecrets | Should -BeNullOrEmpty
+    }
+
+    It 'executes atomic ResetBitLockerPin (2057) via CIM ChangePIN and fallback ProtectKeyWithTPMAndPIN without logging PIN' {
+        Mock -ModuleName Mod.ADRecovery New-CimSessionOption {
+            param($Protocol)
+            $Protocol | Should -Be 'Wsman'
+            return [Microsoft.Management.Infrastructure.Options.WSManSessionOptions]::new()
+        }
+        Mock -ModuleName Mod.ADRecovery New-CimSession {
+            param($Authentication, $SessionOption)
+            $Authentication | Should -Be 'Kerberos'
+            $SessionOption | Should -BeOfType [Microsoft.Management.Infrastructure.Options.WSManSessionOptions]
+            return [Microsoft.Management.Infrastructure.CimSession]::Create('PRGA-WKS-0042')
+        }
+        Mock -ModuleName Mod.ADRecovery Remove-CimSession {}
+        Mock -ModuleName Mod.ADRecovery Get-CimInstance {
+            return [Microsoft.Management.Infrastructure.CimInstance]::new('Win32_EncryptableVolume', 'root/CIMV2/Security/MicrosoftVolumeEncryption')
+        }
+        Mock -ModuleName Mod.ADRecovery Invoke-CimMethod {
+            param($MethodName, $Arguments)
+            if ($MethodName -eq 'GetKeyProtectors' -and $Arguments.KeyProtectorType -eq 4) { return @{ VolumeKeyProtectorID = @('{TPM-PIN-1}') } }
+            if ($MethodName -eq 'GetKeyProtectors' -and $Arguments.KeyProtectorType -eq 3) { return @{ VolumeKeyProtectorID = @('{REC-1}') } }
+            return @{ ReturnValue = [uint32]0 }
+        }
+
+        $secretPin = '94827163'
+        $res = Invoke-PluginAction -Context $script:Context -ActionName 'ResetBitLockerPin' -Items @([PSCustomObject]@{ ComputerName = 'PRGA-WKS-0042'; NewPin = $secretPin }) -Config $script:Config
+        $res[0].Success | Should -BeTrue
+        $res[0].EventId | Should -Be 2057
+        $res[0].AfterState.Method | Should -Be 'Win32_EncryptableVolume.ChangePIN'
+        $res[0].AfterState.RecoveryBackupSucceeded | Should -BeTrue
+        $res[0].Message | Should -Not -Match $secretPin
+        ($res[0].AfterState | ConvertTo-Json -Depth 5) | Should -Not -Match $secretPin
+        Should -Invoke -ModuleName Mod.ADRecovery Invoke-CimMethod -Times 1 -ParameterFilter { $MethodName -eq 'BackupRecoveryInformationToActiveDirectory' }
+
+        # Fallback path when no TPM+PIN protector exists
+        Mock -ModuleName Mod.ADRecovery Invoke-CimMethod {
+            param($MethodName, $Arguments)
+            if ($MethodName -eq 'GetKeyProtectors' -and $Arguments.KeyProtectorType -eq 4) { return @{ VolumeKeyProtectorID = @() } }
+            if ($MethodName -eq 'GetKeyProtectors' -and $Arguments.KeyProtectorType -eq 3) { return @{ VolumeKeyProtectorID = @('{REC-1}') } }
+            return @{ ReturnValue = [uint32]0 }
+        }
+        $fb = Invoke-PluginAction -Context $script:Context -ActionName 'ResetBitLockerPin' -Items @([PSCustomObject]@{ ComputerName = 'PRGA-WKS-0042'; NewPin = $secretPin }) -Config $script:Config
+        $fb[0].Success | Should -BeTrue
+        $fb[0].AfterState.Method | Should -Be 'Win32_EncryptableVolume.ProtectKeyWithTPMAndPIN'
     }
 }

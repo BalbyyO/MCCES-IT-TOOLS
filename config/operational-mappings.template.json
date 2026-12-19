@@ -1,7 +1,8 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "namingRules": {
-    "upnDomain": "mil",
+    "upnFormatMode": "EnterpriseEmployeeId",
+    "upnDomain": "corp.example.local",
     "activeReserveAffiliationCode": "117274",
     "civilianAffiliationCode": "117272",
     "maxSamAccountNameLength": 20,
@@ -14,13 +15,13 @@
     "triggerLdapSyncOnProvision": false,
     "dnPools": [
       {
-        "poolName": "Instructor-Pool-A",
+        "poolName": "Staff-Pool-Alpha",
         "startDn": 4100,
         "endDn": 4199,
         "routePartition": "PT_INTERNAL"
       },
       {
-        "poolName": "Student-Jabber-Pool",
+        "poolName": "Trainee-Jabber-Pool",
         "startDn": 5000,
         "endDn": 5499,
         "routePartition": "PT_INTERNAL"
@@ -29,15 +30,15 @@
     "instructors": [
       {
         "instructorId": "INST-01",
-        "displayName": "Miller SSgt Alex",
-        "upn": "1000000001117274@mil",
+        "displayName": "Miller Alex",
+        "upn": "alex.miller@example.local",
         "extension": "4101",
         "assignedRoomCode": "LAB101"
       },
       {
         "instructorId": "INST-02",
-        "displayName": "Rivera GySgt Dana",
-        "upn": "1000000002117274@mil",
+        "displayName": "Rivera Dana",
+        "upn": "dana.rivera@example.local",
         "extension": "4102",
         "assignedRoomCode": "LAB102"
       }
@@ -49,14 +50,33 @@
   },
   "courses": [
     {
-      "courseCode": "CRSA",
-      "displayName": "Course A Placeholder",
-      "targetUserOuDn": "OU=Students,OU=CourseA,DC=corp,DC=example,DC=mil",
+      "courseCode": "PRGA",
+      "displayName": "Program-A (Division-Alpha)",
+      "targetUserOuDn": "OU=Program-A,OU=Accounts,OU=Trainees,OU=Division-Alpha,OU=Operations,DC=corp,DC=example,DC=local",
+      "targetUserOuGuid": "11111111-1111-4111-8111-111111111101",
+      "enableDynamicChildOus": true,
+      "offboardingTargetOuDn": "OU=PendingDeletion,OU=Admin,DC=corp,DC=example,DC=local",
+      "offboardingTargetOuGuid": "11111111-1111-4111-8111-111111111109",
       "defaultSecurityGroups": [
-        "SG-CourseA-Students"
+        "SG-ProgramA-Trainees",
+        "SG-LabPlatform-ProgramA-Trainees"
       ],
-      "homeDriveBaseUnc": "\\\\files01.corp.example.mil\\homes$\\CourseA",
-      "exchangeDistributionGroup": "DL-CourseA-Students",
+      "defaultSecurityGroupRefs": [
+        {
+          "objectGuid": "22222222-2222-4222-8222-222222222201",
+          "distinguishedName": "CN=SG-ProgramA-Trainees,OU=Program-A-Staff,OU=Accounts,OU=Staff,OU=Division-Alpha,OU=Operations,DC=corp,DC=example,DC=local",
+          "displayName": "SG-ProgramA-Trainees",
+          "healthStatus": "Synced"
+        },
+        {
+          "objectGuid": "22222222-2222-4222-8222-222222222202",
+          "distinguishedName": "CN=SG-LabPlatform-ProgramA-Trainees,OU=Staging,OU=Admin,DC=corp,DC=example,DC=local",
+          "displayName": "SG-LabPlatform-ProgramA-Trainees",
+          "healthStatus": "Synced"
+        }
+      ],
+      "homeDriveBaseUnc": "\\\\files01.corp.example.local\\homes$\\ProgramA",
+      "exchangeDistributionGroup": "DL-ProgramA-Trainees@example.local",
       "defaultAccountExpirationDays": 90
     }
   ],
@@ -64,22 +84,24 @@
     {
       "roomCode": "LAB101",
       "building": "BLDG-100",
-      "sectionPrefix": "LAB101",
-      "targetComputerOuDn": "OU=Workstations,OU=Lab101,DC=corp,DC=example,DC=mil",
+      "sectionPrefix": "PRGA",
+      "targetComputerOuDn": "OU=Program-A-Workstations,OU=Computers,OU=Trainees,OU=Division-Alpha,OU=Operations,DC=corp,DC=example,DC=local",
+      "targetComputerOuGuid": "33333333-3333-4333-8333-333333333301",
       "vlanName": "VLAN-LAB101",
       "seatCapacity": 30,
       "instructorPhoneMac": "SEP001122334455",
-      "currentInstructorName": "Miller SSgt Alex"
+      "currentInstructorName": "Miller Alex"
     },
     {
       "roomCode": "LAB102",
       "building": "BLDG-100",
-      "sectionPrefix": "LAB102",
-      "targetComputerOuDn": "OU=Workstations,OU=Lab102,DC=corp,DC=example,DC=mil",
+      "sectionPrefix": "PRGB",
+      "targetComputerOuDn": "OU=Quarantine-Computers,DC=corp,DC=example,DC=local",
+      "targetComputerOuGuid": "33333333-3333-4333-8333-333333333302",
       "vlanName": "VLAN-LAB102",
       "seatCapacity": 30,
       "instructorPhoneMac": "SEP001122334466",
-      "currentInstructorName": "Rivera GySgt Dana"
+      "currentInstructorName": "Rivera Dana"
     }
   ]
 }

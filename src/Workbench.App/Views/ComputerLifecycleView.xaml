@@ -48,6 +48,12 @@
                     <TextBlock Text="Class #" FontWeight="SemiBold" Margin="0,0,0,4" />
                     <TextBox Text="{Binding ClassId, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
+
+                <CheckBox Grid.Column="4"
+                          Content="Cross-check DNS/DHCP &amp; Escrow on Pre-Flight"
+                          IsChecked="{Binding CheckDnsDhcpEscrowOnPreFlight}"
+                          VerticalAlignment="Bottom"
+                          Margin="14,0,0,6" />
             </Grid>
         </Border>
 
