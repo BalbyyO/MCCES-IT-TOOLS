@@ -42,10 +42,18 @@ public static partial class EndpointValidator
         }
 
         if (trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
+            trimmed.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
         {
-            error = $"Endpoint FQDN '{trimmed}' targets a loopback or mDNS local zone, which is blocked.";
+            error = $"Endpoint FQDN '{trimmed}' targets a loopback zone, which is blocked.";
+            return false;
+        }
+
+        // Allow multi-label enterprise AD domains ending in .local (e.g., dc01.corp.example.local),
+        // while blocking single-label mDNS names (e.g., printer.local).
+        if (trimmed.EndsWith(".local", StringComparison.OrdinalIgnoreCase) &&
+            trimmed.Split('.', StringSplitOptions.RemoveEmptyEntries).Length < 3)
+        {
+            error = $"Endpoint FQDN '{trimmed}' targets a single-label mDNS .local host, which is blocked. Use a multi-label AD FQDN (e.g., dc01.corp.example.local).";
             return false;
         }
 

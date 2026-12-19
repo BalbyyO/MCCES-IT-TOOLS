@@ -48,3 +48,13 @@ While **MCCES-IT-TOOLS** hardens the Jump Box client layer, Lead Admins must con
 | **Microsoft Exchange SE** | `CVE-2023-21529`, `CVE-2024-21410`, `CVE-2022-41040`, `CVE-2022-41082` | PowerShell Remoting Deserialization / Privilege Escalation / SSRF | Confirm cumulative Exchange updates & Extended Protection (EPA) are active and WinRM Kerberos access is scoped to Operator workstations. |
 | **Windows Server & Active Directory** | `CVE-2026-33824`, `CVE-2026-56155`, `CVE-2022-26923`, `CVE-2021-42278`, `CVE-2021-42287` | IKE / ADFS / AD CS & sAMAccountName Spoofing Privilege Escalation | Confirm monthly Windows Server 2022 & DC LCUs, Kerberos PAC Enforcement, and strong certificate mapping are enforced across enclave DCs. |
 | **VMware Aria Operations for Logs** | `CVE-2023-20887` *(Aria Ops for Networks)* & general agent hygiene | Keep Aria Log Insight Server & Windows Agent updated | Restrict Aria ingestion ports (`9000` / TLS `9543`) to enclave Jump Box subnets. |
+
+
+## v2.0.1 Security & Dependency Remediation (2026-12-19)
+
+| Layer | Finding | Remediation | Status |
+| --- | --- | --- | --- |
+| **.NET 10 NuGet (`Workbench.PluginHost`)** | `NU1902` / `GHSA-8965-ccpx-x224` on `System.Net.Http.WinHttpHandler 10.0.15` | Pinned `<PackageReference Include="System.Net.Http.WinHttpHandler" Version="10.0.16" />` | **0 Vulnerable Packages** |
+| **Docusaurus npm (`docs-site/`)** | 30 moderate transitive entries via `css-what 2.0.0 - 8.0.0` (`GHSA-4x64-245j-54h4`, `GHSA-2xp8-p559-r942`, `GHSA-9j36-46c5-8qff`) | Added `"css-what": "^8.1.0"` override in `docs-site/package.json` | **Patched via override** |
+| **PowerShell 7.6 (`Mod.ADRecovery`)** | Local BitLocker cmdlets lacked `-CimSession` support | Replaced with 100% remote `Win32_EncryptableVolume` CIM methods (`ChangePIN`, `ProtectKeyWithTPMAndPIN`, `BackupRecoveryInformationToActiveDirectory`) | **Verified (Pester)** |
+| **PowerShell 7.6 (`Mod.ADGPO`)** | XXE risk on GPO XML & CSV formula injection | Enforced `ConvertFrom-SafeXmlString` (`DtdProcessing.Prohibit`), path traversal guard, and `'` prefix neutralization | **Verified (Pester)** |

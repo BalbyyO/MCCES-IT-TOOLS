@@ -132,14 +132,14 @@ public sealed class WpfAdBrowserService : IAdBrowserService
         {
             if (kind == AdObjectBrowseKind.OrganizationalUnit)
             {
-                results.Add(new AdBrowseItem("Students", $"OU=Students,{baseDn}", "OU (Template)"));
-                results.Add(new AdBrowseItem("Workstations", $"OU=Workstations,{baseDn}", "OU (Template)"));
-                results.Add(new AdBrowseItem("Instructors", $"OU=Instructors,{baseDn}", "OU (Template)"));
+                results.Add(new AdBrowseItem("Program-A", $"OU=Program-A,OU=Accounts,OU=Trainees,OU=Division-Alpha,OU=Operations,{baseDn}", "OU (Template)"));
+                results.Add(new AdBrowseItem("Program-A-Workstations", $"OU=Program-A-Workstations,OU=Computers,OU=Trainees,OU=Division-Alpha,OU=Operations,{baseDn}", "OU (Template)"));
+                results.Add(new AdBrowseItem("PendingDeletion", $"OU=PendingDeletion,OU=Admin,{baseDn}", "OU (Template)"));
             }
             else
             {
-                results.Add(new AdBrowseItem("SG-Course-Students", $"CN=SG-Course-Students,OU=Groups,{baseDn}", "Group (Template)"));
-                results.Add(new AdBrowseItem("SG-MCCES-IT-Operators", $"CN=SG-MCCES-IT-Operators,OU=Groups,{baseDn}", "Group (Template)"));
+                results.Add(new AdBrowseItem("SG-ProgramA-Trainees", $"CN=SG-ProgramA-Trainees,OU=Staging,OU=Admin,{baseDn}", "Group (Template)"));
+                results.Add(new AdBrowseItem("SG-IT-Tier2Operators", $"CN=SG-IT-Tier2Operators,OU=Staging,OU=Admin,{baseDn}", "Group (Template)"));
             }
         }
 
@@ -150,7 +150,7 @@ public sealed class WpfAdBrowserService : IAdBrowserService
     {
         if (string.IsNullOrWhiteSpace(domainFqdn))
         {
-            return "DC=corp,DC=example,DC=mil";
+            return "DC=corp,DC=example,DC=local";
         }
 
         var parts = domainFqdn.Trim().Split('.', StringSplitOptions.RemoveEmptyEntries);

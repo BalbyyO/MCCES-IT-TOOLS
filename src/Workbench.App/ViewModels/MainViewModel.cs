@@ -5,6 +5,7 @@ using Workbench.Contracts.Models;
 using Workbench.Core.Config;
 using Workbench.Core.Logging;
 using Workbench.Core.Orchestration;
+using Workbench.Core.Topology;
 
 namespace Workbench.App.ViewModels;
 
@@ -40,7 +41,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         IAdBrowserService adBrowserService,
         IUserSessionContext sessionContext,
         Action<bool>? applyThemeCallback = null,
-        IAuditLogger? auditLogger = null)
+        IAuditLogger? auditLogger = null,
+        IAdTopologyService? topologyService = null)
     {
         _configManager = configManager ?? throw new ArgumentNullException(nameof(configManager));
         _securityConfig = initialSecurity ?? throw new ArgumentNullException(nameof(initialSecurity));
@@ -48,6 +50,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _sessionContext = sessionContext ?? throw new ArgumentNullException(nameof(sessionContext));
         _applyThemeCallback = applyThemeCallback;
         _uiSyncContext = SynchronizationContext.Current;
+        var resolvedTopology = topologyService ?? new AdTopologyService();
 
         ActionConsole = new ActionConsoleViewModel(clipboardService);
 
@@ -56,6 +59,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var adRecoveryPlugin = FindPlugin(discoveredPlugins, "Mod.ADRecovery");
         var exchangePlugin = FindPlugin(discoveredPlugins, "Mod.Exchange");
         var cucmPlugin = FindPlugin(discoveredPlugins, "Mod.CiscoCUCM");
+        var adGpoPlugin = FindPlugin(discoveredPlugins, "Mod.ADGPO");
+        var dnsPlugin = FindPlugin(discoveredPlugins, "Mod.DNS");
+        var dhcpPlugin = FindPlugin(discoveredPlugins, "Mod.DHCP");
 
         var teardownOrchestrator = new ClassTeardownOrchestrator(new PluginInvokerAdapter(pluginService), auditLogger);
         var teardownPlugins = new ClassTeardownPlugins(
@@ -73,7 +79,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             ActionConsole,
             adUsersPlugin,
             teardownOrchestrator,
-            teardownPlugins);
+            teardownPlugins,
+            resolvedTopology);
 
         ComputerLifecycle = new ComputerLifecycleViewModel(
             _operationalConfig,
@@ -82,7 +89,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             fileDialogService,
             sessionContext,
             ActionConsole,
-            adComputersPlugin);
+            adComputersPlugin,
+            dnsPlugin,
+            dhcpPlugin,
+            adRecoveryPlugin);
 
         RecoveryVault = new RecoveryVaultViewModel(
             _operationalConfig,
@@ -100,14 +110,36 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             pluginService,
             sessionContext,
             ActionConsole,
-            cucmPlugin);
+            cucmPlugin,
+            dhcpPlugin);
+
+        GpoInspector = new GpoInspectorViewModel(
+            _operationalConfig,
+            _securityConfig,
+            pluginService,
+            fileDialogService,
+            sessionContext,
+            ActionConsole,
+            adGpoPlugin);
+
+        NetworkDiagnostics = new NetworkDiagnosticsViewModel(
+            _operationalConfig,
+            _securityConfig,
+            pluginService,
+            sessionContext,
+            ActionConsole,
+            dnsPlugin,
+            dhcpPlugin,
+            adRecoveryPlugin,
+            NavigateToRecoveryVault);
 
         Settings = new SettingsViewModel(
             _configManager,
             sessionContext,
             adBrowserService,
             ActionConsole,
-            OnConfigsSavedFromSettings);
+            OnConfigsSavedFromSettings,
+            resolvedTopology);
 
         if (securityDoc is not null && operationalDoc is not null)
         {
@@ -121,12 +153,33 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _configManager.ConfigChanged += OnConfigFileChanged;
     }
 
+    private int _selectedTabIndex;
+
+    public int SelectedTabIndex
+    {
+        get => _selectedTabIndex;
+        set => SetProperty(ref _selectedTabIndex, value);
+    }
+
     public ActionConsoleViewModel ActionConsole { get; }
     public BulkUsersViewModel BulkUsers { get; }
     public ComputerLifecycleViewModel ComputerLifecycle { get; }
     public RecoveryVaultViewModel RecoveryVault { get; }
     public RoomSwapViewModel RoomSwap { get; }
+    public GpoInspectorViewModel GpoInspector { get; }
+    public NetworkDiagnosticsViewModel NetworkDiagnostics { get; }
     public SettingsViewModel Settings { get; }
+
+    public void NavigateToRecoveryVault(string hostName)
+    {
+        if (!string.IsNullOrWhiteSpace(hostName))
+        {
+            RecoveryVault.SearchMode = RecoverySearchMode.ComputerName;
+            RecoveryVault.SearchQuery = hostName.Trim();
+        }
+        // Always switch to Tab 3 (index 2) without bypassing ReasonTicket gate
+        SelectedTabIndex = 2;
+    }
 
     public string OperatorUpn => _sessionContext.OperatorUpn;
     public int RdpSessionId => _sessionContext.RdpSessionId;
@@ -204,6 +257,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ComputerLifecycle.RefreshMappings(_operationalConfig, _securityConfig);
         RecoveryVault.RefreshMappings(_operationalConfig, _securityConfig);
         RoomSwap.RefreshMappings(_operationalConfig, _securityConfig);
+        GpoInspector.UpdateConfigs(_operationalConfig, _securityConfig);
+        NetworkDiagnostics.UpdateConfigs(_operationalConfig, _securityConfig);
         OnPropertyChanged(nameof(ActiveDcFqdn));
     }
 

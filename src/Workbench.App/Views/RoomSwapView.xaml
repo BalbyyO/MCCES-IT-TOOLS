@@ -107,6 +107,8 @@
         </Border>
 
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <TextBlock Text="{Binding DhcpQuickCheckSummary}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,14,0" MaxWidth="520" TextTrimming="CharacterEllipsis" />
+            <Button Content="Check DHCP Lease &amp; Option 150" Command="{Binding CheckDhcpOption150Command}" Margin="0,0,10,0" />
             <Button Content="Dry-Run Preview" Command="{Binding RunDryRunCommand}" Margin="0,0,10,0" />
             <Button Content="Execute 8811 Swap" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding ExecuteCommand}" />
         </StackPanel>

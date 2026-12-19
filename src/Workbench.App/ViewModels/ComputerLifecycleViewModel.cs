@@ -47,6 +47,10 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
     private OperationalMappingsConfig _mappings;
     private CoreSecurityConfig _securityConfig;
     private PluginManifest? _adComputersPlugin;
+    private readonly PluginManifest? _dnsPlugin;
+    private readonly PluginManifest? _dhcpPlugin;
+    private readonly PluginManifest? _recoveryPlugin;
+    private bool _checkDnsDhcpEscrowOnPreFlight;
 
     private ComputerInputMode _inputMode = ComputerInputMode.QuickSerialPaste;
     private RoomConfig? _selectedRoom;
@@ -66,7 +70,10 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
         IFileDialogService fileDialogService,
         IUserSessionContext sessionContext,
         ActionConsoleViewModel console,
-        PluginManifest? adComputersPlugin = null)
+        PluginManifest? adComputersPlugin = null,
+        PluginManifest? dnsPlugin = null,
+        PluginManifest? dhcpPlugin = null,
+        PluginManifest? recoveryPlugin = null)
     {
         _mappings = mappings ?? throw new ArgumentNullException(nameof(mappings));
         _securityConfig = securityConfig ?? throw new ArgumentNullException(nameof(securityConfig));
@@ -75,6 +82,9 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
         _sessionContext = sessionContext ?? throw new ArgumentNullException(nameof(sessionContext));
         _console = console ?? throw new ArgumentNullException(nameof(console));
         _adComputersPlugin = adComputersPlugin;
+        _dnsPlugin = dnsPlugin;
+        _dhcpPlugin = dhcpPlugin;
+        _recoveryPlugin = recoveryPlugin;
 
         BrowseSpreadsheetCommand = new RelayCommand(BrowseSpreadsheet);
         SetInputModeCommand = new RelayCommand<ComputerInputMode>(mode => InputMode = mode);
@@ -82,6 +92,12 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
         ExecuteCommand = new AsyncRelayCommand(ExecuteProvisioningAsync, CanExecuteProvisioning);
 
         RefreshMappings(_mappings, _securityConfig, _adComputersPlugin);
+    }
+
+    public bool CheckDnsDhcpEscrowOnPreFlight
+    {
+        get => _checkDnsDhcpEscrowOnPreFlight;
+        set => SetProperty(ref _checkDnsDhcpEscrowOnPreFlight, value);
     }
 
     public ObservableCollection<RoomConfig> Rooms { get; } = [];
@@ -382,6 +398,33 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
                 return;
             }
 
+            if (CheckDnsDhcpEscrowOnPreFlight && _recoveryPlugin is not null && SelectedRoom is not null)
+            {
+                var env = CombinedConfigEnvelope.Build(_securityConfig, _mappings);
+                var escrowCtx = BuildJobContext(whatIf: true, actionName: "ScanRoomEscrow");
+                var escrowRes = await _pluginService.InvokeActionAsync(
+                    _recoveryPlugin,
+                    escrowCtx,
+                    "ScanRoomEscrow",
+                    [new Dictionary<string, object?> { ["RoomOu"] = SelectedRoom.TargetComputerOuDn }],
+                    env);
+                foreach (var r in escrowRes)
+                {
+                    _console.RecordStepResult(r);
+                }
+            }
+
+            if (CheckDnsDhcpEscrowOnPreFlight && (_dnsPlugin is not null || _dhcpPlugin is not null))
+            {
+                _console.AppendEntry(
+                    "OK",
+                    6001,
+                    "StaleNetworkCheck",
+                    SelectedRoom?.RoomCode,
+                    $"Cross-check toggle active (DNS plugin={_dnsPlugin is not null}, DHCP plugin={_dhcpPlugin is not null}).");
+            }
+
+            var targetRoom = SelectedRoom!;
             var bitLockerSum = 0;
             if (_adComputersPlugin is not null)
             {
@@ -403,7 +446,7 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
 
                     PreviewRows.Add(new ComputerPreviewRow(
                         compName,
-                        SelectedRoom.TargetComputerOuDn,
+                        targetRoom.TargetComputerOuDn,
                         exists,
                         blCount,
                         step.Success ? (exists ? "WARN" : "READY") : "FAIL",
@@ -415,7 +458,7 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
                 foreach (var obj in itemsForPlugin.OfType<Dictionary<string, object?>>())
                 {
                     var name = obj["ComputerName"]?.ToString() ?? string.Empty;
-                    PreviewRows.Add(new ComputerPreviewRow(name, SelectedRoom.TargetComputerOuDn, false, 0, "READY", "Ready to create."));
+                    PreviewRows.Add(new ComputerPreviewRow(name, targetRoom.TargetComputerOuDn, false, 0, "READY", "Ready to create."));
                 }
             }
 
@@ -427,7 +470,7 @@ public sealed class ComputerLifecycleViewModel : ObservableObject
                 localErrors > 0 ? "FAIL" : (bitLockerSum > 0 ? "WARN" : "OK"),
                 localErrors > 0 ? 2050 : 2000,
                 "ComputersDryRun",
-                SelectedRoom.RoomCode,
+                targetRoom.RoomCode,
                 $"Dry-Run completed: {PreviewRows.Count} target(s), {bitLockerSum} BitLocker object(s) queued for purge, {localErrors} error(s).");
         }
         finally

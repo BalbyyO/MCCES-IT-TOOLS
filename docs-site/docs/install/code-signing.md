@@ -31,7 +31,7 @@ pwsh -NoProfile -File .\build\Sign-Release.ps1 `
 ```
 
 :::tip Air-Gapped Signing Without Timestamp Server
-On disconnected enclaves, omit `-TimestampServer` when invoking `build/Sign-Release.ps1`, and set `"requireTimestampOnSignature": false` in `core-security.json` so valid signatures do not fail due to unreachable internet TSAs. If your enclave hosts an internal RFC 3161 responder, pass `-TimestampServer "http://tsa.corp.example.mil/tsp"` and set `"requireTimestampOnSignature": true`.
+On disconnected enclaves, omit `-TimestampServer` when invoking `build/Sign-Release.ps1`, and set `"requireTimestampOnSignature": false` in `core-security.json` so valid signatures do not fail due to unreachable internet TSAs. If your enclave hosts an internal RFC 3161 responder, pass `-TimestampServer "http://tsa.corp.example.local/tsp"` and set `"requireTimestampOnSignature": true`.
 :::
 
 ## Step 2: Trust the Signing Chain on the Jump Box

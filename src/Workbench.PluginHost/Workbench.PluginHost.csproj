@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.PowerShell.SDK" Version="7.6.10" />
+    <PackageReference Include="System.Net.Http.WinHttpHandler" Version="10.0.16" />
   </ItemGroup>
 
 </Project>

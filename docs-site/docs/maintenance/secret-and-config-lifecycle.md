@@ -33,7 +33,7 @@ Rotate `svc-mcces-it-axl` per your organizational password rotation cadence:
 2. On the Jump Box as a **Lead Admin**, re-seal the blob over the existing file path:
    ```powershell
    pwsh -NoProfile -File .\build\Protect-CucmSecret.ps1 `
-       -ItAdminsGroup 'CORP\SG-MCCES-IT-Operators' `
+       -ItAdminsGroup 'CORP\SG-IT-Tier2Operators' `
        -Username 'svc-mcces-it-axl' `
        -OutputPath 'C:\ProgramData\MCCES-IT-TOOLS\Secrets\cucm-axl.dpapi'
    ```

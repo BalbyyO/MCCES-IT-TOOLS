@@ -1,0 +1,177 @@
+<UserControl x:Class="Workbench.App.Views.GpoInspectorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header & READ-ONLY lock pill -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,10" LastChildFill="False">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="GPO Inspector" FontSize="18" FontWeight="Bold" Margin="0,0,10,0" />
+                <Border Style="{StaticResource StatusPillStyle}"
+                        Background="{DynamicResource ReadOnlyPillBgBrush}"
+                        BorderBrush="{DynamicResource ReadOnlyPillFgBrush}">
+                    <TextBlock Text="READ-ONLY"
+                               Foreground="{DynamicResource ReadOnlyPillFgBrush}"
+                               FontSize="11"
+                               FontWeight="Bold" />
+                </Border>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Export HTML" Command="{Binding ExportHtmlCommand}" Margin="0,0,8,0" />
+                <Button Content="Export CSV" Command="{Binding ExportCsvCommand}" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Mode bar & input card -->
+        <Border Grid.Row="1" Style="{StaticResource ClearBoxCardStyle}" Margin="0,0,0,10">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                    <RadioButton Content="Object Lookup (User / Computer / OU)"
+                                 IsChecked="{Binding IsObjectLookupMode}"
+                                 Margin="0,0,20,0" />
+                    <RadioButton Content="Keyword Search (GPO XML)"
+                                 IsChecked="{Binding IsKeywordSearchMode}"
+                                 Margin="0,0,20,0" />
+                    <RadioButton Content="Simulated RSoP (Computer + User)"
+                                 IsChecked="{Binding IsSimulatedRsopMode}" />
+                </StackPanel>
+
+                <!-- Object Lookup -->
+                <Grid Visibility="{Binding IsObjectLookupMode, Converter={StaticResource BoolToVisibility}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox Grid.Column="0"
+                              ItemsSource="{Binding ObjectKinds}"
+                              SelectedItem="{Binding ObjectKind}"
+                              Margin="0,0,8,0" />
+                    <TextBox Grid.Column="1"
+                             Text="{Binding ObjectTarget, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Enter sAMAccountName, Computer Name, or Distinguished Name (OU=...)"
+                             Margin="0,0,8,0" />
+                    <Button Grid.Column="2"
+                            Content="Inspect GPO Precedence"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Command="{Binding RunCommand}" />
+                </Grid>
+
+                <!-- Keyword Search -->
+                <Grid Visibility="{Binding IsKeywordSearchMode, Converter={StaticResource BoolToVisibility}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="90" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0"
+                             Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Search GPO XML reports (e.g., BitLocker, LAPS, USB, SmartCard, Firewall)"
+                             Margin="0,0,8,0" />
+                    <TextBlock Grid.Column="1"
+                               Text="Max GPOs:"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,0,6,0" />
+                    <TextBox Grid.Column="2"
+                             Text="{Binding MaxGposToScan, UpdateSourceTrigger=PropertyChanged}"
+                             Margin="0,0,8,0" />
+                    <Button Grid.Column="3"
+                            Content="Search GPO XML"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Command="{Binding RunCommand}" />
+                </Grid>
+
+                <!-- Simulated RSoP -->
+                <Grid Visibility="{Binding IsSimulatedRsopMode, Converter={StaticResource BoolToVisibility}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Computer:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBox Grid.Column="1" Text="{Binding RsopComputerTarget, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0" />
+                    <TextBlock Grid.Column="2" Text="User:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBox Grid.Column="3" Text="{Binding RsopUserTarget, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                    <Button Grid.Column="4"
+                            Content="Run Simulated RSoP"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Command="{Binding RunCommand}" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Results area -->
+        <Grid Grid.Row="2">
+            <!-- Object Lookup grid -->
+            <DataGrid ItemsSource="{Binding LinkRows}"
+                      Visibility="{Binding IsObjectLookupMode, Converter={StaticResource BoolToVisibility}}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Order" Binding="{Binding Precedence}" Width="60" />
+                    <DataGridTextColumn Header="GPO Name" Binding="{Binding GpoName}" Width="2*" />
+                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="165" />
+                    <DataGridTextColumn Header="Linked Container" Binding="{Binding LinkedAt}" Width="3*" />
+                    <DataGridTextColumn Header="WMI Filter" Binding="{Binding WmiFilter}" Width="160" />
+                    <DataGridCheckBoxColumn Header="Enforced" Binding="{Binding Enforced}" Width="75" IsReadOnly="True" />
+                    <DataGridCheckBoxColumn Header="Disabled" Binding="{Binding Disabled}" Width="75" IsReadOnly="True" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- Keyword Search grid -->
+            <DataGrid ItemsSource="{Binding KeywordMatches}"
+                      Visibility="{Binding IsKeywordSearchMode, Converter={StaticResource BoolToVisibility}}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="GPO Name" Binding="{Binding GpoName}" Width="2*" />
+                    <DataGridTextColumn Header="GUID" Binding="{Binding GpoId}" Width="250" />
+                    <DataGridTextColumn Header="Matched Keyword" Binding="{Binding MatchField}" Width="140" />
+                    <DataGridTextColumn Header="Linked Paths" Binding="{Binding Links}" Width="3*" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- Simulated RSoP side-by-side stacks -->
+            <Grid Visibility="{Binding IsSimulatedRsopMode, Converter={StaticResource BoolToVisibility}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <DockPanel Grid.Column="0">
+                    <TextBlock DockPanel.Dock="Top" Text="Computer Configuration GPOs" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <DataGrid ItemsSource="{Binding RsopComputerLinks}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding Precedence}" Width="45" />
+                            <DataGridTextColumn Header="GPO Name" Binding="{Binding GpoName}" Width="*" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+                <DockPanel Grid.Column="2">
+                    <TextBlock DockPanel.Dock="Top" Text="User Configuration GPOs" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <DataGrid ItemsSource="{Binding RsopUserLinks}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding Precedence}" Width="45" />
+                            <DataGridTextColumn Header="GPO Name" Binding="{Binding GpoName}" Width="*" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Grid>
+        </Grid>
+
+        <!-- Status footer -->
+        <TextBlock Grid.Row="3"
+                   Text="{Binding StatusSummary}"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Margin="0,8,0,0"
+                   TextWrapping="Wrap" />
+    </Grid>
+</UserControl>

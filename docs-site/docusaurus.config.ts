@@ -4,7 +4,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 
 const config: Config = {
   title: 'MCCES-IT-TOOLS',
-  tagline: 'Air-Gapped Windows Server 2022 Jump Box Administration & Operator Manual',
+  tagline: 'Air-Gapped Windows Server 2022 Jump Box · Tier 1 / Tier 2 Operations Console (v2.0.1)',
   favicon: 'img/favicon.svg',
 
   url: 'https://balbyyo.github.io',
@@ -130,7 +130,7 @@ const config: Config = {
         {
           title: 'Technical Reference',
           items: [
-            {label: 'Event ID Catalog (1001–4099)', to: '/docs/reference/event-id-catalog'},
+            {label: 'Event ID Catalog (1001–7099)', to: '/docs/reference/event-id-catalog'},
             {label: 'JSON Config Schemas', to: '/docs/reference/configuration-schema'},
             {label: 'IIS Offline Hosting', to: '/docs/reference/iis-hosting'},
           ],

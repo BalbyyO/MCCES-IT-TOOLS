@@ -57,28 +57,28 @@ Seed the two configuration templates into `C:\ProgramData\MCCES-IT-TOOLS\Config\
 
 Apply least-privilege ACLs so:
 1. Operators cannot tamper with binaries or signed PowerShell plugins.
-2. Only `CORP\SG-MCCES-IT-LeadAdmins` can write `core-security.json`.
+2. Only `CORP\SG-IT-LeadAdmins` can write `core-security.json`.
 3. Audit logs are strictly **append-only**—neither Operators nor Lead Admins may delete or truncate JSONL audit logs.
 
 ```cmd
 :: 1. Application binaries & signed plugins: Read & Execute only for Operators/LeadAdmins
 icacls "C:\Program Files\MCCES-IT-TOOLS" /inheritance:r
-icacls "C:\Program Files\MCCES-IT-TOOLS" /grant:r "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" "CORP\SG-MCCES-IT-Operators:(OI)(CI)RX" "CORP\SG-MCCES-IT-LeadAdmins:(OI)(CI)RX"
+icacls "C:\Program Files\MCCES-IT-TOOLS" /grant:r "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" "CORP\SG-IT-Tier2Operators:(OI)(CI)RX" "CORP\SG-IT-LeadAdmins:(OI)(CI)RX"
 
 :: 2. Config directory: Operators need Modify on operational-mappings.json & Backups; core-security.json locked to Lead Admins
 icacls "C:\ProgramData\MCCES-IT-TOOLS\Config" /inheritance:r
-icacls "C:\ProgramData\MCCES-IT-TOOLS\Config" /grant:r "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" "CORP\SG-MCCES-IT-LeadAdmins:(OI)(CI)M" "CORP\SG-MCCES-IT-Operators:(OI)(CI)M"
+icacls "C:\ProgramData\MCCES-IT-TOOLS\Config" /grant:r "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" "CORP\SG-IT-LeadAdmins:(OI)(CI)M" "CORP\SG-IT-Tier2Operators:(OI)(CI)M"
 icacls "C:\ProgramData\MCCES-IT-TOOLS\Config\core-security.json" /inheritance:r
-icacls "C:\ProgramData\MCCES-IT-TOOLS\Config\core-security.json" /grant:r "NT AUTHORITY\SYSTEM:F" "BUILTIN\Administrators:F" "CORP\SG-MCCES-IT-LeadAdmins:M" "CORP\SG-MCCES-IT-Operators:R"
+icacls "C:\ProgramData\MCCES-IT-TOOLS\Config\core-security.json" /grant:r "NT AUTHORITY\SYSTEM:F" "BUILTIN\Administrators:F" "CORP\SG-IT-LeadAdmins:M" "CORP\SG-IT-Tier2Operators:R"
 
 :: 3. Append-only Audit Logs: Operators create/append files, explicitly DENIED Delete (DE) & Delete Child (DC)
 icacls "C:\ProgramData\MCCES-IT-TOOLS\Logs" /inheritance:r
-icacls "C:\ProgramData\MCCES-IT-TOOLS\Logs" /grant:r "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" "CORP\SG-MCCES-IT-Operators:(CI)(AD,WA,RD,RA,REA)" "CORP\SG-MCCES-IT-LeadAdmins:(CI)(AD,WA,RD,RA,REA)"
-icacls "C:\ProgramData\MCCES-IT-TOOLS\Logs" /deny "CORP\SG-MCCES-IT-Operators:(OI)(CI)(DE,DC)" "CORP\SG-MCCES-IT-LeadAdmins:(OI)(CI)(DE,DC)"
+icacls "C:\ProgramData\MCCES-IT-TOOLS\Logs" /grant:r "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" "CORP\SG-IT-Tier2Operators:(CI)(AD,WA,RD,RA,REA)" "CORP\SG-IT-LeadAdmins:(CI)(AD,WA,RD,RA,REA)"
+icacls "C:\ProgramData\MCCES-IT-TOOLS\Logs" /deny "CORP\SG-IT-Tier2Operators:(OI)(CI)(DE,DC)" "CORP\SG-IT-LeadAdmins:(OI)(CI)(DE,DC)"
 
 :: 4. Secrets directory: Locked to SYSTEM, Administrators, and Operators (Read only; sealed with DPAPI-NG)
 icacls "C:\ProgramData\MCCES-IT-TOOLS\Secrets" /inheritance:r
-icacls "C:\ProgramData\MCCES-IT-TOOLS\Secrets" /grant:r "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" "CORP\SG-MCCES-IT-Operators:(OI)(CI)RX"
+icacls "C:\ProgramData\MCCES-IT-TOOLS\Secrets" /grant:r "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" "CORP\SG-IT-Tier2Operators:(OI)(CI)RX"
 ```
 
 ## Step 4: Register Windows Event Log Source

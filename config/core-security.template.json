@@ -1,33 +1,59 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "environment": {
-    "domainFqdn": "corp.example.mil",
+    "domainFqdn": "corp.example.local",
     "domainNetBios": "CORP",
     "siteCode": "SITE01",
     "domainControllers": [
-      "dc01.corp.example.mil",
-      "dc02.corp.example.mil"
+      "dc01.corp.example.local"
     ],
+    "dnsServers": [
+      "dns01.corp.example.local"
+    ],
+    "dhcpServers": [
+      "dhcp01.corp.example.local"
+    ],
+    "endpointManagerBitLockerSource": {
+      "enabled": false,
+      "providerName": "None",
+      "endpointUrl": ""
+    },
     "allowedCodeSigningThumbprints": [
       "0000000000000000000000000000000000000000"
     ],
     "requireAuthenticodeForPlugins": true,
     "requireTimestampOnSignature": false,
-    "cucmEndpointFqdn": "cucm01.corp.example.mil",
+    "cucmEndpointFqdn": "cucm01.corp.example.local",
     "cucmSecretFilePath": "C:\\ProgramData\\MCCES-IT-TOOLS\\Secrets\\cucm-axl.dpapi",
     "cucmProtectionDescriptor": "LOCAL=machine",
-    "exchangeEndpointFqdn": "exch01.corp.example.mil",
+    "exchangeEndpointFqdn": "exch01.corp.example.local",
     "requireValidTlsCert": true
   },
   "rbac": {
-    "leadAdminGroupName": "CORP\\SG-MCCES-IT-LeadAdmins",
+    "leadAdminGroupName": "CORP\\SG-IT-LeadAdmins",
     "leadAdminGroups": [
-      "CORP\\SG-MCCES-IT-LeadAdmins"
+      "CORP\\SG-IT-LeadAdmins"
     ],
     "itAdminGroups": [
-      "CORP\\SG-MCCES-IT-Operators",
-      "CORP\\SG-MCCES-IT-LeadAdmins"
-    ]
+      "CORP\\SG-IT-Tier1Admins",
+      "CORP\\SG-IT-Tier2Operators",
+      "CORP\\SG-IT-LeadAdmins"
+    ],
+    "matrix": {
+      "coreSecurity": [ "CORP\\SG-IT-LeadAdmins" ],
+      "operationalMappings": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-Tier1Admins" ],
+      "bulkProvisioning": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-Tier1Admins", "CORP\\SG-IT-AccountAdmins" ],
+      "createSubOu": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-AccountAdmins" ],
+      "computerLifecycle": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-Tier1Admins", "CORP\\SG-IT-ComputerAdmins" ],
+      "lapsDecrypt": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-LapsDecryptors" ],
+      "bitLockerRecovery": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-Tier1Admins", "CORP\\SG-IT-ComputerAdmins" ],
+      "bitLockerPinReset": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-Tier1Admins", "CORP\\SG-IT-ComputerAdmins" ],
+      "gpoInspector": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-Tier1Admins", "CORP\\SG-IT-Tier2Operators", "CORP\\SG-IT-GpoAdmins" ],
+      "dnsExplorer": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-Tier1Admins", "CORP\\SG-IT-Tier2Operators", "CORP\\SG-IT-DnsAdmins" ],
+      "dhcpRead": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-Tier1Admins", "CORP\\SG-IT-Tier2Operators", "CORP\\SG-IT-DhcpReaders", "CORP\\SG-IT-DhcpAdmins" ],
+      "dhcpWrite": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-Tier1Admins", "CORP\\SG-IT-DhcpAdmins" ],
+      "roomSwap": [ "CORP\\SG-IT-LeadAdmins", "CORP\\SG-IT-Tier1Admins", "CORP\\SG-IT-PhoneAdmins" ]
+    }
   },
   "audit": {
     "logDirectory": "C:\\ProgramData\\MCCES-IT-TOOLS\\Logs",
@@ -49,7 +75,14 @@
       "recoveryPassword",
       "msFVE-RecoveryPassword",
       "msLAPS-Password",
+      "msLAPS-EncryptedPassword",
+      "msLAPS-EncryptedPasswordHistory",
       "ms-Mcs-AdmPwd",
+      "lapsPasswordHistory",
+      "pin",
+      "newPin",
+      "temporaryPin",
+      "bitlockerPin",
       "secret",
       "token"
     ],
@@ -60,7 +93,14 @@
       1036,
       2015,
       2050,
-      2055
+      2053,
+      2055,
+      2057,
+      7010,
+      7011,
+      7012,
+      7013,
+      7014
     ]
   },
   "configRetention": {

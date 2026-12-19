@@ -17,13 +17,19 @@ public sealed class TemplateConfigValidationTests
         var config = JsonSerializer.Deserialize<CoreSecurityConfig>(json, WorkbenchJsonOptions.ConfigJsonOptions);
 
         Assert.NotNull(config);
-        Assert.Equal("1.0", config.SchemaVersion);
-        Assert.Equal("corp.example.mil", config.Environment.DomainFqdn);
+        Assert.Equal("2.0", config.SchemaVersion);
+        Assert.Equal("corp.example.local", config.Environment.DomainFqdn);
+        Assert.Contains("dns01.corp.example.local", config.Environment.DnsServers);
+        Assert.Contains("dhcp01.corp.example.local", config.Environment.DhcpServers);
+        Assert.NotNull(config.Rbac.Matrix);
+        Assert.Contains("CORP\\SG-IT-LapsDecryptors", config.Rbac.Matrix.LapsDecrypt);
         Assert.True(config.Environment.RequireAuthenticodeForPlugins);
         Assert.NotEmpty(config.Environment.AllowedCodeSigningThumbprints);
         Assert.Equal(30, config.ConfigRetention.MaxBackupRevisions);
         Assert.Equal(WorkbenchEventIds.DefaultMirroredEventIds, config.Audit.WindowsEventLogMirrorEventIds);
         Assert.Contains("msFVE-RecoveryPassword", config.Audit.RedactedKeys);
+        Assert.Contains("msLAPS-EncryptedPasswordHistory", config.Audit.RedactedKeys);
+        Assert.Contains("temporaryPin", config.Audit.RedactedKeys);
     }
 
     [Fact]
@@ -35,8 +41,9 @@ public sealed class TemplateConfigValidationTests
         var config = JsonSerializer.Deserialize<OperationalMappingsConfig>(json, WorkbenchJsonOptions.ConfigJsonOptions);
 
         Assert.NotNull(config);
-        Assert.Equal("1.0", config.SchemaVersion);
-        Assert.Equal("mil", config.NamingRules.UpnDomain);
+        Assert.Equal("2.0", config.SchemaVersion);
+        Assert.Equal("EnterpriseEmployeeId", config.NamingRules.UpnFormatMode);
+        Assert.Equal("corp.example.local", config.NamingRules.UpnDomain);
         Assert.Equal("117274", config.NamingRules.ActiveReserveAffiliationCode);
         Assert.Equal("117272", config.NamingRules.CivilianAffiliationCode);
         Assert.Equal(20, config.NamingRules.MaxSamAccountNameLength);
@@ -46,7 +53,11 @@ public sealed class TemplateConfigValidationTests
         Assert.NotEmpty(config.Cucm.Instructors);
         Assert.Equal(30, config.VaultRules.ClipboardClearSeconds);
         Assert.NotEmpty(config.Courses);
+        Assert.True(config.Courses[0].EnableDynamicChildOus);
+        Assert.NotNull(config.Courses[0].TargetUserOuGuid);
+        Assert.NotEmpty(config.Courses[0].DefaultSecurityGroupRefs);
         Assert.NotEmpty(config.Rooms);
+        Assert.NotNull(config.Rooms[0].TargetComputerOuGuid);
         Assert.StartsWith("SEP", config.Rooms[0].InstructorPhoneMac);
     }
 

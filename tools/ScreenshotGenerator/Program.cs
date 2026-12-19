@@ -13,6 +13,7 @@ using Workbench.App.Views;
 using Workbench.Contracts.Config;
 using Workbench.Contracts.Models;
 using Workbench.Core.Config;
+using Workbench.Core.Topology;
 
 namespace ScreenshotGenerator;
 
@@ -33,7 +34,7 @@ internal static class Program
         try
         {
             RunGeneration(outputDir, tempDir);
-            Console.WriteLine($"Generated all 10 annotated WPF screenshots in: {outputDir}");
+            Console.WriteLine($"Generated all 15 annotated WPF screenshots in: {outputDir}");
             return 0;
         }
         finally
@@ -85,7 +86,7 @@ internal static class Program
         {
             Source = new Uri("/Workbench.App;component/Themes/DarkTheme.xaml", UriKind.Relative)
         });
-        ApplyScreenshotReadabilityStyles(app.Resources);
+        // Native DarkTheme.xaml ControlTemplates handle TabItem and ComboBox contrast cleanly.
         app.Resources["BoolToVisibility"] = new BoolToVisibilityConverter();
         app.Resources["InverseBoolToVisibility"] = new InverseBoolToVisibilityConverter();
         app.Resources["InverseBool"] = new InverseBoolConverter();
@@ -114,11 +115,11 @@ internal static class Program
         var adBrowserService = new DemoAdBrowserService();
 
         var leadSession = new DemoUserSessionContext(
-            operatorUpn: "jane.smith.lead@mil",
+            operatorUpn: "jane.smith.lead@example.local",
             operatorSam: @"CORP\jsmith.lead",
             rdpSessionId: 4,
             machineName: "JUMPBOX-01",
-            groups: [@"CORP\SG-MCCES-IT-LeadAdmins", @"CORP\SG-MCCES-IT-Operators"]);
+            groups: [@"CORP\SG-IT-LeadAdmins", @"CORP\SG-IT-Tier2Operators", @"CORP\SG-IT-DhcpAdmins", @"CORP\SG-IT-LapsDecryptors"]);
 
         var mainVm = new MainViewModel(
             configManager,
@@ -132,7 +133,8 @@ internal static class Program
             clipboardService,
             countdownTimer,
             adBrowserService,
-            leadSession);
+            leadSession,
+            topologyService: new DemoAdTopologyService());
 
         var window = new MainWindow
         {
@@ -168,7 +170,7 @@ internal static class Program
 
         CaptureAnnotated(window, Path.Combine(outputDir, "01-main-shell-overview.png"),
         [
-            AnchorByText(window, window, "Admin: jane.smith.lead@mil", "1", AnchorCorner.BottomLeft, -8, 8),
+            AnchorByText(window, window, "Admin: jane.smith.lead@example.local", "1", AnchorCorner.BottomLeft, -8, 8),
             AnchorByText(window, window, "Light Theme", "2", AnchorCorner.TopLeft, -10, 4),
             AnchorByText(window, window, "Reload Config", "3", AnchorCorner.BottomLeft, -10, 4),
             AnchorControl(window, mainTabs, "4", AnchorCorner.TopLeft, 8, -4),
@@ -317,7 +319,7 @@ internal static class Program
         // =========================================================================
         // 08: Settings & Mappings — Rooms & 8811 Hardware
         // =========================================================================
-        mainTabs.SelectedIndex = 4;
+        mainTabs.SelectedIndex = 6;
         FlushDispatcher();
         var settingsView = FindDescendant<SettingsView>(window)!;
         var settingsSubTabs = FindDescendant<TabControl>(settingsView)!;
@@ -360,11 +362,11 @@ internal static class Program
         // =========================================================================
         mainVm.Settings.IsHistoryDrawerOpen = false;
         var standardItSession = new DemoUserSessionContext(
-            operatorUpn: "alex.rivera@mil",
+            operatorUpn: "alex.rivera@example.local",
             operatorSam: @"CORP\arivera",
             rdpSessionId: 7,
             machineName: "JUMPBOX-01",
-            groups: [@"CORP\SG-MCCES-IT-Operators"]);
+            groups: [@"CORP\SG-IT-Tier2Operators"]);
 
         var opMainVm = new MainViewModel(
             configManager,
@@ -396,7 +398,7 @@ internal static class Program
         FlushDispatcher();
 
         var opMainTabs = FindDescendant<TabControl>(opWindow)!;
-        opMainTabs.SelectedIndex = 4;
+        opMainTabs.SelectedIndex = 6;
         FlushDispatcher();
         var opSettingsView = FindDescendant<SettingsView>(opWindow)!;
         var opSubTabs = FindDescendant<TabControl>(opSettingsView)!;
@@ -411,6 +413,85 @@ internal static class Program
             AnchorByText(opWindow, opSettingsView, "Domain FQDN", "3", AnchorCorner.TopLeft, -8, -4),
             AnchorByText(opWindow, opSettingsView, "Test DC Connection", "4", AnchorCorner.TopLeft, -10, -8),
             AnchorByText(opWindow, opSettingsView, "Save Core Security", "5", AnchorCorner.TopLeft, -10, -8)
+        ]);
+
+        // =========================================================================
+        // 11: Tab 5 — GPO Inspector (Read-Only)
+        // =========================================================================
+        mainTabs.SelectedIndex = 4;
+        FlushDispatcher();
+        mainVm.GpoInspector.ObjectTarget = "alex.miller";
+        mainVm.GpoInspector.IsObjectLookupMode = true;
+        Await(mainVm.GpoInspector.RunCommand.ExecuteAsync());
+        FlushDispatcher();
+        var gpoView = FindDescendant<GpoInspectorView>(window)!;
+        CaptureAnnotated(window, Path.Combine(outputDir, "11-gpo-inspector.png"),
+        [
+            AnchorByText(window, gpoView, "READ-ONLY", "1", AnchorCorner.TopLeft, -6, -6),
+            AnchorByText(window, gpoView, "Inspect GPO Precedence", "2", AnchorCorner.TopLeft, -6, -6)
+        ]);
+
+        // =========================================================================
+        // 12: Tab 6 Sub-tab 1 — DNS Explorer (Read-Only)
+        // =========================================================================
+        mainTabs.SelectedIndex = 5;
+        mainVm.NetworkDiagnostics.SelectedSubTabIndex = 0;
+        FlushDispatcher();
+        mainVm.NetworkDiagnostics.DnsQuery = "prga";
+        Await(mainVm.NetworkDiagnostics.SearchDnsCommand.ExecuteAsync());
+        Await(mainVm.NetworkDiagnostics.CheckPtrMismatchCommand.ExecuteAsync());
+        FlushDispatcher();
+        var netView = FindDescendant<NetworkDiagnosticsView>(window)!;
+        CaptureAnnotated(window, Path.Combine(outputDir, "12-dns-explorer.png"),
+        [
+            AnchorByText(window, netView, "DNS Records Explorer", "1", AnchorCorner.TopLeft, -6, -6),
+            AnchorByText(window, netView, "Search Records", "2", AnchorCorner.TopLeft, -6, -6)
+        ]);
+
+        // =========================================================================
+        // 13: Tab 6 Sub-tab 2 — DHCP Scopes & Leases
+        // =========================================================================
+        mainVm.NetworkDiagnostics.SelectedSubTabIndex = 1;
+        FlushDispatcher();
+        Await(mainVm.NetworkDiagnostics.LoadScopeDashboardCommand.ExecuteAsync());
+        Await(mainVm.NetworkDiagnostics.SearchLeasesCommand.ExecuteAsync());
+        FlushDispatcher();
+        CaptureAnnotated(window, Path.Combine(outputDir, "13-dhcp-dashboard.png"),
+        [
+            AnchorByText(window, netView, "Load Scopes", "1", AnchorCorner.TopLeft, -6, -6),
+            AnchorByText(window, netView, "Execute Write", "2", AnchorCorner.TopLeft, -6, -6)
+        ]);
+
+        // =========================================================================
+        // 14: Tab 6 Sub-tab 3 — 360° Host Lookup
+        // =========================================================================
+        mainVm.NetworkDiagnostics.SelectedSubTabIndex = 2;
+        FlushDispatcher();
+        mainVm.NetworkDiagnostics.HostLookupQuery = "PRGA-WKS-0042";
+        Await(mainVm.NetworkDiagnostics.RunHostLookupCommand.ExecuteAsync());
+        FlushDispatcher();
+        CaptureAnnotated(window, Path.Combine(outputDir, "14-host-lookup-360.png"),
+        [
+            AnchorByText(window, netView, "Run Parallel Lookup", "1", AnchorCorner.TopLeft, -6, -6),
+            AnchorByText(window, netView, "Open in Recovery Vault →", "2", AnchorCorner.TopLeft, -6, -6)
+        ]);
+
+        // =========================================================================
+        // 15: Tab 7 — Clear-Box Settings (4 Cards + Sync AD Health)
+        // =========================================================================
+        mainTabs.SelectedIndex = 6;
+        FlushDispatcher();
+        var clearSettingsView = FindDescendant<SettingsView>(window)!;
+        var clearSubTabs = FindDescendant<TabControl>(clearSettingsView)!;
+        clearSubTabs.SelectedIndex = 0; // Clear-Box Courses & OUs
+        FlushDispatcher();
+        Await(mainVm.Settings.SyncAdHealthAsync());
+        FlushDispatcher();
+        CaptureAnnotated(window, Path.Combine(outputDir, "15-settings-clear-box.png"),
+        [
+            AnchorByText(window, clearSettingsView, "Box 1 — Target Accounts Parent OU", "1", AnchorCorner.TopLeft, -6, -6),
+            AnchorByText(window, clearSettingsView, "Box 3 — Default Security Groups (Any OU Tree)", "2", AnchorCorner.TopLeft, -6, -6),
+            AnchorByText(window, clearSettingsView, "Sync AD Health", "3", AnchorCorner.TopLeft, -6, -6)
         ]);
 
         opWindow.Close();
@@ -517,7 +598,7 @@ internal static class Program
     private static void CaptureAnnotated(Window window, string outputPath, IReadOnlyList<CalloutSpec> callouts)
     {
         FlushDispatcher();
-        ApplyVisualContrastFix(window);
+        // Native theme templates render high-contrast text without runtime visual-tree overrides.
         FlushDispatcher();
 
         var width = (int)Math.Ceiling(window.ActualWidth);
@@ -673,27 +754,36 @@ internal static class Program
 
     private static CoreSecurityConfig BuildDemoCoreSecurity() => new()
     {
-        SchemaVersion = "1.0",
+        SchemaVersion = "2.0",
         Environment = new EnvironmentSecurityConfig
         {
-            DomainFqdn = "corp.example.mil",
+            DomainFqdn = "corp.example.local",
             DomainNetBios = "CORP",
-            SiteCode = "LAB-SITE-01",
-            DomainControllers = ["dc01.corp.example.mil", "dc02.corp.example.mil"],
+            SiteCode = "SITE01",
+            DomainControllers = ["dc01.corp.example.local"],
+            DnsServers = ["dns01.corp.example.local"],
+            DhcpServers = ["dhcp01.corp.example.local"],
             AllowedCodeSigningThumbprints = ["A1B2C3D4E5F60123456789ABCDEF0123456789AB"],
             RequireAuthenticodeForPlugins = true,
             RequireTimestampOnSignature = true,
-            ExchangeEndpointFqdn = "exch01.corp.example.mil",
+            ExchangeEndpointFqdn = "exch01.corp.example.local",
             RequireValidTlsCert = true,
-            CucmEndpointFqdn = "cucm01.corp.example.mil",
+            CucmEndpointFqdn = "cucm01.corp.example.local",
             CucmSecretFilePath = @"C:\ProgramData\MCCES-IT-TOOLS\Secrets\cucm-axl.dpapi",
             CucmProtectionDescriptor = @"LOCAL=machine OR SID=S-1-5-32-544"
         },
         Rbac = new RbacConfig
         {
-            LeadAdminGroupName = @"CORP\SG-MCCES-IT-LeadAdmins",
-            LeadAdminGroups = [@"CORP\SG-MCCES-IT-LeadAdmins"],
-            ItAdminGroups = [@"CORP\SG-MCCES-IT-Operators"]
+            LeadAdminGroupName = @"CORP\SG-IT-LeadAdmins",
+            LeadAdminGroups = [@"CORP\SG-IT-LeadAdmins"],
+            ItAdminGroups = [@"CORP\SG-IT-Tier1Admins", @"CORP\SG-IT-Tier2Operators", @"CORP\SG-IT-LeadAdmins"],
+            Matrix = new GranularRbacMatrixConfig
+            {
+                LapsDecrypt = [@"CORP\SG-IT-LeadAdmins", @"CORP\SG-IT-LapsDecryptors"],
+                DhcpWrite = [@"CORP\SG-IT-LeadAdmins", @"CORP\SG-IT-DhcpAdmins"],
+                CreateSubOu = [@"CORP\SG-IT-LeadAdmins", @"CORP\SG-IT-AccountAdmins"],
+                BitLockerPinReset = [@"CORP\SG-IT-LeadAdmins", @"CORP\SG-IT-ComputerAdmins"]
+            }
         },
         Audit = new AuditLoggingConfig
         {
@@ -711,25 +801,41 @@ internal static class Program
 
     private static OperationalMappingsConfig BuildDemoOperationalMappings() => new()
     {
-        SchemaVersion = "1.0",
+        SchemaVersion = "2.0",
+        NamingRules = new NamingRulesConfig
+        {
+            UpnFormatMode = "EnterpriseEmployeeId",
+            UpnDomain = "corp.example.local",
+            MaxSamAccountNameLength = 20,
+            MaxComputerNameLength = 15,
+            WorkstationInfix = "-WKS-",
+            SerialSuffixLength = 4
+        },
         Courses =
         [
             new CourseConfig
             {
-                CourseCode = "CRSA",
-                DisplayName = "CRSA - Network Operations",
-                TargetUserOuDn = "OU=CRSA,OU=Students,DC=corp,DC=example,DC=mil",
-                DefaultSecurityGroups = ["GG-Students-CRSA", "GG-VDI-Access"],
-                ExchangeDistributionGroup = "DL-CRSA-Students@corp.example.mil",
+                CourseCode = "PRGA",
+                DisplayName = "Program-A (Division-Alpha)",
+                TargetUserOuDn = "OU=Program-A,OU=Accounts,OU=Trainees,OU=Division-Alpha,OU=Operations,DC=corp,DC=example,DC=local",
+                TargetUserOuGuid = Guid.Parse("11111111-1111-4111-8111-111111111101"),
+                EnableDynamicChildOus = true,
+                OffboardingTargetOuDn = "OU=PendingDeletion,OU=Admin,DC=corp,DC=example,DC=local",
+                OffboardingTargetOuGuid = Guid.Parse("11111111-1111-4111-8111-111111111109"),
+                DefaultSecurityGroups = ["SG-ProgramA-Trainees", "SG-LabPlatform-ProgramA-Trainees"],
+                ExchangeDistributionGroup = "DL-ProgramA-Trainees@example.local",
                 DefaultAccountExpirationDays = 90
             },
             new CourseConfig
             {
-                CourseCode = "CRSB",
-                DisplayName = "CRSB - Radio & SATCOM Systems",
-                TargetUserOuDn = "OU=CRSB,OU=Students,DC=corp,DC=example,DC=mil",
-                DefaultSecurityGroups = ["GG-Students-CRSB"],
-                ExchangeDistributionGroup = "DL-CRSB-Students@corp.example.mil",
+                CourseCode = "PRGB",
+                DisplayName = "Program-B (Division-Alpha)",
+                TargetUserOuDn = "OU=Quarantine-Users,DC=corp,DC=example,DC=local",
+                TargetUserOuGuid = Guid.Parse("11111111-1111-4111-8111-111111111102"),
+                EnableDynamicChildOus = true,
+                OffboardingTargetOuDn = "OU=PendingDeletion,OU=Admin,DC=corp,DC=example,DC=local",
+                DefaultSecurityGroups = ["SG-ProgramA-Staff"],
+                ExchangeDistributionGroup = "DL-ProgramB-Trainees@example.local",
                 DefaultAccountExpirationDays = 60
             }
         ],
@@ -738,22 +844,24 @@ internal static class Program
             new RoomConfig
             {
                 RoomCode = "LAB101",
-                Building = "Bldg 1400",
-                SectionPrefix = "CRSA",
-                TargetComputerOuDn = "OU=LAB101,OU=Workstations,DC=corp,DC=example,DC=mil",
-                VlanName = "VLAN_101_STUDENTS",
-                SeatCapacity = 24,
+                Building = "BLDG-100",
+                SectionPrefix = "PRGA",
+                TargetComputerOuDn = "OU=Program-A-Workstations,OU=Computers,OU=Trainees,OU=Division-Alpha,OU=Operations,DC=corp,DC=example,DC=local",
+                TargetComputerOuGuid = Guid.Parse("33333333-3333-4333-8333-333333333301"),
+                VlanName = "VLAN-LAB101",
+                SeatCapacity = 30,
                 InstructorPhoneMac = "SEP001122334455",
-                CurrentInstructorName = "Sgt R. Taylor"
+                CurrentInstructorName = "Miller Alex"
             },
             new RoomConfig
             {
                 RoomCode = "LAB102",
-                Building = "Bldg 1400",
-                SectionPrefix = "CRSB",
-                TargetComputerOuDn = "OU=LAB102,OU=Workstations,DC=corp,DC=example,DC=mil",
-                VlanName = "VLAN_102_STUDENTS",
-                SeatCapacity = 24,
+                Building = "BLDG-100",
+                SectionPrefix = "PRGB",
+                TargetComputerOuDn = "OU=Quarantine-Computers,DC=corp,DC=example,DC=local",
+                TargetComputerOuGuid = Guid.Parse("33333333-3333-4333-8333-333333333302"),
+                VlanName = "VLAN-LAB102",
+                SeatCapacity = 30,
                 InstructorPhoneMac = "SEP001122334466",
                 CurrentInstructorName = "Vacant"
             }
@@ -785,7 +893,7 @@ internal static class Program
                 {
                     InstructorId = "INST01",
                     DisplayName = "Sgt Jordan Rivera",
-                    Upn = "jordan.rivera@mil",
+                    Upn = "jordan.rivera@example.local",
                     Extension = "42012",
                     AssignedRoomCode = "LAB101"
                 },
@@ -793,24 +901,45 @@ internal static class Program
                 {
                     InstructorId = "INST02",
                     DisplayName = "SSgt Taylor Brooks",
-                    Upn = "taylor.brooks@mil",
+                    Upn = "taylor.brooks@example.local",
                     Extension = "42015",
                     AssignedRoomCode = "LAB102"
                 }
             ]
         },
-        NamingRules = new NamingRulesConfig(),
         VaultRules = new VaultRulesConfig { ClipboardClearSeconds = 30, RequireReasonTicket = true }
     };
 
     private static IReadOnlyList<PluginManifest> BuildDemoPlugins() =>
     [
-        new PluginManifest { Id = "Mod.ADUsers", Name = "Mod.ADUsers", Version = "1.0.1", ModulePath = @"plugins\Mod.ADUsers\Mod.ADUsers.psm1" },
-        new PluginManifest { Id = "Mod.ADComputers", Name = "Mod.ADComputers", Version = "1.0.1", ModulePath = @"plugins\Mod.ADComputers\Mod.ADComputers.psm1" },
-        new PluginManifest { Id = "Mod.ADRecovery", Name = "Mod.ADRecovery", Version = "1.0.1", ModulePath = @"plugins\Mod.ADRecovery\Mod.ADRecovery.psm1" },
-        new PluginManifest { Id = "Mod.Exchange", Name = "Mod.Exchange", Version = "1.0.1", ModulePath = @"plugins\Mod.Exchange\Mod.Exchange.psm1" },
-        new PluginManifest { Id = "Mod.CiscoCUCM", Name = "Mod.CiscoCUCM", Version = "1.0.1", ModulePath = @"plugins\Mod.CiscoCUCM\Mod.CiscoCUCM.psm1" }
+        new PluginManifest { Id = "Mod.ADUsers", Name = "Mod.ADUsers", Version = "2.0.1", ModulePath = @"plugins\Mod.ADUsers\Mod.ADUsers.psm1" },
+        new PluginManifest { Id = "Mod.ADComputers", Name = "Mod.ADComputers", Version = "2.0.1", ModulePath = @"plugins\Mod.ADComputers\Mod.ADComputers.psm1" },
+        new PluginManifest { Id = "Mod.ADRecovery", Name = "Mod.ADRecovery", Version = "2.0.1", ModulePath = @"plugins\Mod.ADRecovery\Mod.ADRecovery.psm1" },
+        new PluginManifest { Id = "Mod.ADGPO", Name = "Mod.ADGPO", Version = "2.0.1", ModulePath = @"plugins\Mod.ADGPO\Mod.ADGPO.psm1", Capabilities = ["ReadOnly"] },
+        new PluginManifest { Id = "Mod.DNS", Name = "Mod.DNS", Version = "2.0.1", ModulePath = @"plugins\Mod.DNS\Mod.DNS.psm1", Capabilities = ["ReadOnly"] },
+        new PluginManifest { Id = "Mod.DHCP", Name = "Mod.DHCP", Version = "2.0.1", ModulePath = @"plugins\Mod.DHCP\Mod.DHCP.psm1" },
+        new PluginManifest { Id = "Mod.Exchange", Name = "Mod.Exchange", Version = "2.0.1", ModulePath = @"plugins\Mod.Exchange\Mod.Exchange.psm1" },
+        new PluginManifest { Id = "Mod.CiscoCUCM", Name = "Mod.CiscoCUCM", Version = "2.0.1", ModulePath = @"plugins\Mod.CiscoCUCM\Mod.CiscoCUCM.psm1" }
     ];
+
+    private sealed class DemoAdTopologyService : IAdTopologyService
+    {
+        public Task<IReadOnlyList<AdObjectReference>> SearchOrganizationalUnitsAsync(string? domainFqdn, string? pinnedDcFqdn, string? searchFilter = null, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<AdObjectReference>>([]);
+        public Task<IReadOnlyList<AdObjectReference>> SearchSecurityGroupsAsync(string? domainFqdn, string? pinnedDcFqdn, string? searchFilter = null, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<AdObjectReference>>([]);
+        public Task<IReadOnlyList<AdChildOuItem>> GetChildOusAsync(string parentOuDn, string? pinnedDcFqdn, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<AdChildOuItem>>([
+                new AdChildOuItem("Cohort-01", "Cohort-01", $"OU=Cohort-01,{parentOuDn}", Guid.NewGuid()),
+                new AdChildOuItem("Cohort-02", "Cohort-02", $"OU=Cohort-02,{parentOuDn}", Guid.NewGuid()),
+                new AdChildOuItem("Cohort-01.5", "Overflow-Cohorts / Cohort-01.5", $"OU=Cohort-01.5,OU=Overflow-Cohorts,{parentOuDn}", Guid.NewGuid())
+            ]);
+        public Task<AdObjectReference> CreateSubOuAsync(string parentOuDn, string subOuName, string? pinnedDcFqdn, bool isAuthorized, string? operatorSam = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new AdObjectReference { DistinguishedName = $"OU={subOuName},{parentOuDn}", DisplayName = subOuName, ObjectGuid = Guid.NewGuid(), HealthStatus = AdReferenceHealthStatus.Synced });
+        public Task<IReadOnlyList<AdHealthCheckResult>> SyncAdHealthAsync(OperationalMappingsConfig mappings, string? pinnedDcFqdn, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<AdHealthCheckResult>>([
+                new AdHealthCheckResult("CourseUserOu", "PRGA", new AdObjectReference { ObjectGuid = Guid.Parse("11111111-1111-4111-8111-111111111101"), DistinguishedName = "OU=Program-A-v2,OU=Accounts,OU=Trainees,OU=Division-Alpha,OU=Operations,DC=corp,DC=example,DC=local", HealthStatus = AdReferenceHealthStatus.PathDrift }, "OU renamed in AD — click Accept Updated Path."),
+                new AdHealthCheckResult("CourseUserOu", "PRGB", new AdObjectReference { ObjectGuid = Guid.Parse("11111111-1111-4111-8111-111111111102"), DistinguishedName = "OU=Quarantine-Users,DC=corp,DC=example,DC=local", HealthStatus = AdReferenceHealthStatus.Synced }, "GUID path synced.")
+            ]);
+    }
 
     private sealed class DemoUserSessionContext(string operatorUpn, string operatorSam, int rdpSessionId, string machineName, string[] groups) : IUserSessionContext
     {
@@ -853,7 +982,7 @@ internal static class Program
     private sealed class DemoAdBrowserService : IAdBrowserService
     {
         public Task<string?> BrowseDistinguishedNameAsync(AdObjectBrowseKind kind, string? domainFqdn, string? pinnedDcFqdn)
-            => Task.FromResult<string?>("OU=CRSA,OU=Students,DC=corp,DC=example,DC=mil");
+            => Task.FromResult<string?>("OU=Program-A,OU=Accounts,OU=Trainees,OU=Division-Alpha,OU=Operations,DC=corp,DC=example,DC=local");
 
         public Task<ConnectionTestResult> TestDomainControllerConnectionAsync(string? dcFqdn, CancellationToken cancellationToken = default)
             => Task.FromResult(new ConnectionTestResult(true, $"Connected to {dcFqdn} (LDAPS 636 TLS OK, 4 ms)."));
@@ -906,10 +1035,10 @@ internal static class Program
                             : "Pre-flight verified: OU reachable, Smartcard required, no CN collision.",
                         AfterState = new Dictionary<string, object?>
                         {
-                            ["UserPrincipalName"] = $"{edipi}{suffix}@mil",
+                            ["UserPrincipalName"] = $"{edipi}{suffix}@example.local",
                             ["SamAccountName"] = sam,
                             ["DisplayName"] = $"{last} {rank} {first}",
-                            ["OrganizationalUnit"] = "OU=CRSA,OU=Students,DC=corp,DC=example,DC=mil",
+                            ["OrganizationalUnit"] = "OU=Program-A,OU=Accounts,OU=Trainees,OU=Division-Alpha,OU=Operations,DC=corp,DC=example,DC=local",
                             ["SamCollisionIncremented"] = isCollision
                         }
                     });
@@ -988,7 +1117,7 @@ internal static class Program
                     EventId = 4010,
                     Severity = AuditSeverity.Info,
                     Target = "SEP001122334466",
-                    Message = "[DirectAxlSwap] Verified phone SEP001122334466 reachable via AXL 15.0 on cucm01.corp.example.mil:8443. Will update Line 1 DN 42012, ownerUserName='jordan.rivera@mil', display='Sgt Jordan Rivera', and call applyPhone without device reboot."
+                    Message = "[DirectAxlSwap] Verified phone SEP001122334466 reachable via AXL 15.0 on cucm01.corp.example.local:8443. Will update Line 1 DN 42012, ownerUserName='jordan.rivera@example.local', display='Sgt Jordan Rivera', and call applyPhone without device reboot."
                 });
             }
 
@@ -1022,7 +1151,7 @@ internal static class Program
                         AfterState = new Dictionary<string, object?>
                         {
                             ["ComputerName"] = "CRSA-WKS-1A9B",
-                            ["DistinguishedName"] = "CN=CRSA-WKS-1A9B,OU=LAB101,OU=Workstations,DC=corp,DC=example,DC=mil",
+                            ["DistinguishedName"] = "CN=CRSA-WKS-1A9B,OU=Program-A-Workstations,OU=Computers,OU=Trainees,OU=Division-Alpha,OU=Operations,DC=corp,DC=example,DC=local",
                             ["SchemaType"] = "Windows LAPS (msLAPS-Password)",
                             ["ExpirationTimeUtc"] = "2026-12-10 18:00 UTC"
                         },
@@ -1046,12 +1175,153 @@ internal static class Program
                         Message = "Retrieved BitLocker recovery password for key ID 4F8A9C12 (Audit Event 2055 recorded).",
                         AfterState = new Dictionary<string, object?>
                         {
-                            ["ComputerDistinguishedName"] = "CN=CRSA-WKS-1A9B,OU=LAB101,OU=Workstations,DC=corp,DC=example,DC=mil",
+                            ["ComputerDistinguishedName"] = "CN=CRSA-WKS-1A9B,OU=Program-A-Workstations,OU=Computers,OU=Trainees,OU=Division-Alpha,OU=Operations,DC=corp,DC=example,DC=local",
                             ["RecoveryGuid"] = "{4F8A9C12-3D21-48B9-A11E-908F12C34091}"
                         },
                         TransientSecrets = new Dictionary<string, string>
                         {
                             ["RecoveryPassword"] = "482910-559102-338410-192837-654321-881203-449012-773109"
+                        }
+                    });
+                }
+                else if (actionName == "GetHostMetadata")
+                {
+                    results.Add(new PluginStepResult
+                    {
+                        PluginId = plugin.Id,
+                        StepName = "GetHostMetadata",
+                        Success = true,
+                        Status = "Completed",
+                        EventId = 2056,
+                        Severity = AuditSeverity.Info,
+                        Target = "PRGA-WKS-0042",
+                        Message = "Loaded metadata for 'PRGA-WKS-0042' (LAPS: WindowsLapsEncrypted; BitLocker Keys: 2).",
+                        AfterState = new Dictionary<string, object?>
+                        {
+                            ["ComputerName"] = "PRGA-WKS-0042",
+                            ["OperatingSystem"] = "Windows 11 Enterprise 24H2",
+                            ["DistinguishedName"] = "CN=PRGA-WKS-0042,OU=Program-A-Workstations,OU=Computers,OU=Trainees,OU=Division-Alpha,OU=Operations,DC=corp,DC=example,DC=local",
+                            ["LapsSchemaType"] = "WindowsLapsEncrypted",
+                            ["BitLockerKeyCount"] = 2
+                        }
+                    });
+                }
+            }
+            else if (plugin.Id == "Mod.ADGPO" && actionName == "InspectObject")
+            {
+                results.Add(new PluginStepResult
+                {
+                    PluginId = plugin.Id,
+                    StepName = "InspectObject",
+                    Success = true,
+                    Status = "Completed",
+                    EventId = 5001,
+                    Severity = AuditSeverity.Info,
+                    Target = "alex.miller",
+                    Message = "Evaluated 4 linked/inherited GPO(s) for 'alex.miller' (user). Strictly read-only.",
+                    AfterState = new Dictionary<string, object?>
+                    {
+                        ["Links"] = new object[]
+                        {
+                            new Dictionary<string, object?> { ["Precedence"] = 1, ["GpoName"] = "Baseline-Endpoint-Security", ["GpoId"] = "11111111-1111-4111-8111-111111111111", ["LinkedAt"] = "OU=Cohort-01,OU=Program-A,DC=corp,DC=example,DC=local", ["Status"] = "Applied", ["WmiFilter"] = "", ["Enforced"] = false, ["Disabled"] = false },
+                            new Dictionary<string, object?> { ["Precedence"] = 2, ["GpoName"] = "Windows-LAPS-Encryption", ["GpoId"] = "22222222-2222-4222-8222-222222222222", ["LinkedAt"] = "OU=Program-A,DC=corp,DC=example,DC=local", ["Status"] = "Enforced", ["WmiFilter"] = "", ["Enforced"] = true, ["Disabled"] = false },
+                            new Dictionary<string, object?> { ["Precedence"] = 3, ["GpoName"] = "Legacy-Win10-Compatibility", ["GpoId"] = "33333333-3333-4333-8333-333333333333", ["LinkedAt"] = "OU=Division-Alpha,DC=corp,DC=example,DC=local", ["Status"] = "WMI Filtered", ["WmiFilter"] = "Windows 10 Only", ["Enforced"] = false, ["Disabled"] = false },
+                            new Dictionary<string, object?> { ["Precedence"] = 4, ["GpoName"] = "Staff-Drive-Mappings", ["GpoId"] = "44444444-4444-4444-8444-444444444444", ["LinkedAt"] = "DC=corp,DC=example,DC=local", ["Status"] = "Security Filtered Out", ["WmiFilter"] = "", ["Enforced"] = false, ["Disabled"] = false }
+                        }
+                    }
+                });
+            }
+            else if (plugin.Id == "Mod.DNS")
+            {
+                if (actionName == "SearchRecords")
+                {
+                    results.Add(new PluginStepResult
+                    {
+                        PluginId = plugin.Id,
+                        StepName = "SearchRecords",
+                        Success = true,
+                        Status = "Completed",
+                        EventId = 6001,
+                        Severity = AuditSeverity.Info,
+                        Target = "dns01.corp.example.local",
+                        Message = "Found 3 DNS record(s) across 2 zone(s) on 'dns01.corp.example.local'.",
+                        AfterState = new Dictionary<string, object?>
+                        {
+                            ["Records"] = new object[]
+                            {
+                                new Dictionary<string, object?> { ["ZoneName"] = "corp.example.local", ["HostName"] = "prga-wks-0042", ["RecordType"] = "A", ["RecordData"] = "10.10.20.42", ["IsStatic"] = false, ["TimestampUtc"] = "2026-12-18T14:00:00Z", ["TimeToLive"] = "00:20:00" },
+                                new Dictionary<string, object?> { ["ZoneName"] = "20.10.10.in-addr.arpa", ["HostName"] = "42", ["RecordType"] = "PTR", ["RecordData"] = "prga-wks-0042.corp.example.local.", ["IsStatic"] = false, ["TimestampUtc"] = "2026-12-18T14:00:00Z", ["TimeToLive"] = "00:20:00" },
+                                new Dictionary<string, object?> { ["ZoneName"] = "corp.example.local", ["HostName"] = "_ldap._tcp.dc._msdcs", ["RecordType"] = "SRV", ["RecordData"] = "dc01.corp.example.local", ["IsStatic"] = true, ["TimestampUtc"] = "", ["TimeToLive"] = "00:10:00" }
+                            }
+                        }
+                    });
+                }
+                else
+                {
+                    results.Add(new PluginStepResult
+                    {
+                        PluginId = plugin.Id,
+                        StepName = actionName,
+                        Success = true,
+                        Status = "Completed",
+                        EventId = 6002,
+                        Severity = AuditSeverity.Warning,
+                        Target = "corp.example.local",
+                        Message = "PTR check found 1 mismatch record.",
+                        AfterState = new Dictionary<string, object?>
+                        {
+                            ["Mismatches"] = new object[]
+                            {
+                                new Dictionary<string, object?> { ["HostName"] = "prga-wks-0099", ["IpAddress"] = "10.10.20.99", ["Issue"] = "PtrMismatch (points to retired-host.corp.example.local)" }
+                            }
+                        }
+                    });
+                }
+            }
+            else if (plugin.Id == "Mod.DHCP")
+            {
+                if (actionName == "GetScopeDashboard")
+                {
+                    results.Add(new PluginStepResult
+                    {
+                        PluginId = plugin.Id,
+                        StepName = "GetScopeDashboard",
+                        Success = true,
+                        Status = "Completed",
+                        EventId = 7002,
+                        Severity = AuditSeverity.Info,
+                        Target = "dhcp01.corp.example.local",
+                        Message = "Loaded 2 DHCP scope(s) and key options (003/006/015/066/067/150).",
+                        AfterState = new Dictionary<string, object?>
+                        {
+                            ["Scopes"] = new object[]
+                            {
+                                new Dictionary<string, object?> { ["ScopeId"] = "10.10.20.0", ["Name"] = "VLAN-LAB101", ["State"] = "Active", ["InUse"] = 200, ["Free"] = 41, ["PercentageInUse"] = 83.0, ["Option003Router"] = "10.10.20.1", ["Option006Dns"] = "10.10.1.10", ["Option015Domain"] = "corp.example.local", ["Option066Boot"] = "pxe01.corp.example.local", ["Option067File"] = "wdsmgfw.efi", ["Option150Tftp"] = "10.10.1.50" },
+                                new Dictionary<string, object?> { ["ScopeId"] = "10.10.21.0", ["Name"] = "VLAN-LAB102", ["State"] = "Active", ["InUse"] = 102, ["Free"] = 138, ["PercentageInUse"] = 42.5, ["Option003Router"] = "10.10.21.1", ["Option006Dns"] = "10.10.1.10", ["Option015Domain"] = "corp.example.local", ["Option066Boot"] = "", ["Option067File"] = "", ["Option150Tftp"] = "10.10.1.50" }
+                            }
+                        }
+                    });
+                }
+                else
+                {
+                    results.Add(new PluginStepResult
+                    {
+                        PluginId = plugin.Id,
+                        StepName = "SearchLeases",
+                        Success = true,
+                        Status = "Completed",
+                        EventId = 7001,
+                        Severity = AuditSeverity.Info,
+                        Target = "dhcp01.corp.example.local",
+                        Message = "Found 3 DHCP lease(s) on 'dhcp01.corp.example.local'.",
+                        AfterState = new Dictionary<string, object?>
+                        {
+                            ["Leases"] = new object[]
+                            {
+                                new Dictionary<string, object?> { ["ScopeId"] = "10.10.20.0", ["IpAddress"] = "10.10.20.42", ["ClientId"] = "00-1A-2B-3C-4D-5E", ["HostName"] = "PRGA-WKS-0042", ["AddressState"] = "Active", ["LeaseExpiryTime"] = "2026-12-26T12:00:00Z", ["Description"] = "Lab101 Seat 12" },
+                                new Dictionary<string, object?> { ["ScopeId"] = "10.10.20.0", ["IpAddress"] = "10.10.20.55", ["ClientId"] = "00-11-22-33-44-55", ["HostName"] = "SEP001122334455", ["AddressState"] = "ActiveReservation", ["LeaseExpiryTime"] = "", ["Description"] = "Room LAB101 8811 Phone" },
+                                new Dictionary<string, object?> { ["ScopeId"] = "10.10.21.0", ["IpAddress"] = "10.10.21.99", ["ClientId"] = "00-00-00-00-00-00", ["HostName"] = "BAD_ADDRESS", ["AddressState"] = "Active", ["LeaseExpiryTime"] = "", ["Description"] = "IP conflict detected" }
+                            }
                         }
                     });
                 }

@@ -31,14 +31,14 @@ Verify the following Windows Server 2022 controls are active before onboarding o
 2. **Smartcard-Required RDP Sessions:** Interactive logon and RDP sessions require CAC/PIV Smartcard authentication. `Mod.ADUsers` sets `SmartcardLogonRequired = $true` on every provisioned student account and never creates static passwords.
 3. **Enterprise PKI Trust Store:** Import your internal Root and Intermediate Issuing CA certificates—plus the Exchange SE and CUCM Tomcat certificates if issued separately—into `Cert:\LocalMachine\Root` (and Trusted Publishers for your code-signing certificate).
 4. **Firewall & Enclave Connectivity:**
-   - **Domain Controllers (`dc01.corp.example.mil`):** TCP `389`/`636` (LDAP/LDAPS), TCP `88` (Kerberos), TCP `3268`/`3269` (Global Catalog), TCP `445` (SMB/SYSVOL)
-   - **Exchange SE (`exch01.corp.example.mil`):** TCP `5985` / `5986` (Kerberos WinRM PowerShell remoting)
-   - **Cisco CUCM (`cucm01.corp.example.mil`):** TCP `8443` (AXL SOAP over HTTPS)
+   - **Domain Controllers (`dc01.corp.example.local`):** TCP `389`/`636` (LDAP/LDAPS), TCP `88` (Kerberos), TCP `3268`/`3269` (Global Catalog), TCP `445` (SMB/SYSVOL)
+   - **Exchange SE (`exch01.corp.example.local`):** TCP `5985` / `5986` (Kerberos WinRM PowerShell remoting)
+   - **Cisco CUCM (`cucm01.corp.example.local`):** TCP `8443` (AXL SOAP over HTTPS)
    - **VMware Aria Operations for Logs:** TCP `9000` (CFAPI) or TCP `9543` (CFAPI over TLS)
 
 ## Required Active Directory Security Groups
 
 Create two dedicated security groups in Active Directory before installation:
 
-- **`CORP\SG-MCCES-IT-LeadAdmins`**: Lead Administrators authorized to edit Tier 1 `core-security.json`, register Trusted Code Signing thumbprints, seal CUCM secrets, and restore Core Security backups.
-- **`CORP\SG-MCCES-IT-Operators`**: Day-to-day IT Administrators authorized to run user/computer/recovery/room-swap workflows and manage Tier 2 `operational-mappings.json`.
+- **`CORP\SG-IT-LeadAdmins`**: Lead Administrators authorized to edit Tier 1 `core-security.json`, register Trusted Code Signing thumbprints, seal CUCM secrets, and restore Core Security backups.
+- **`CORP\SG-IT-Tier2Operators`**: Day-to-day IT Administrators authorized to run user/computer/recovery/room-swap workflows and manage Tier 2 `operational-mappings.json`.

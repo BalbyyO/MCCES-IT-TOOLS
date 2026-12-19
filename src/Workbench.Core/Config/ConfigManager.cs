@@ -257,6 +257,18 @@ public sealed class ConfigManager : IDisposable
             var model = JsonSerializer.Deserialize<T>(bytes, WorkbenchJsonOptions.ConfigJsonOptions)
                 ?? throw new InvalidDataException($"Configuration file '{filePath}' deserialized to null.");
 
+            // Perform non-breaking in-memory Schema v1 -> v2 migration without modifying disk on read
+            if (model is CoreSecurityConfig secCfg)
+            {
+                var migrated = ConfigSchemaMigrator.MigrateCoreSecurity(secCfg, out _);
+                model = (T)(object)migrated;
+            }
+            else if (model is OperationalMappingsConfig opCfg)
+            {
+                var migrated = ConfigSchemaMigrator.MigrateOperationalMappings(opCfg, out _);
+                model = (T)(object)migrated;
+            }
+
             lock (_watcherStateLock)
             {
                 _lastObservedHashes[tier] = actualHash;

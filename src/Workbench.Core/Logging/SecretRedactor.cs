@@ -21,7 +21,14 @@ public sealed partial class SecretRedactor
         "recoveryPassword",
         "msFVE-RecoveryPassword",
         "msLAPS-Password",
+        "msLAPS-EncryptedPassword",
+        "msLAPS-EncryptedPasswordHistory",
         "ms-Mcs-AdmPwd",
+        "lapsPasswordHistory",
+        "pin",
+        "newPin",
+        "temporaryPin",
+        "bitlockerPin",
         "secret",
         "token"
     ];
@@ -31,7 +38,10 @@ public sealed partial class SecretRedactor
         "password",
         "secret",
         "token",
-        "authorization"
+        "authorization",
+        "bitlockerpin",
+        "temporarypin",
+        "newpin"
     ];
 
     private readonly HashSet<string> _redactedKeys;

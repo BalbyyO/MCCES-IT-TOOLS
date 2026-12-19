@@ -125,7 +125,7 @@ public sealed class PluginHostTests : IDisposable
     }
 
     [Fact]
-    public void PowerShellPluginRunner_DiscoversAllFiveProductionPluginsWhenVerified()
+    public void PowerShellPluginRunner_DiscoversAllEightProductionPluginsWhenVerified()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "MCCES-IT-TOOLS.sln")))
@@ -145,7 +145,12 @@ public sealed class PluginHostTests : IDisposable
         var manifests = runner.DiscoverPlugins(repoPluginsDir);
         var ids = manifests.Select(m => m.Id).OrderBy(x => x, StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(["Mod.ADComputers", "Mod.ADRecovery", "Mod.ADUsers", "Mod.CiscoCUCM", "Mod.Exchange"], ids);
+        Assert.Equal(["Mod.ADComputers", "Mod.ADGPO", "Mod.ADRecovery", "Mod.ADUsers", "Mod.CiscoCUCM", "Mod.DHCP", "Mod.DNS", "Mod.Exchange"], ids);
+
+        var gpo = manifests.Single(m => m.Id == "Mod.ADGPO");
+        var dns = manifests.Single(m => m.Id == "Mod.DNS");
+        Assert.Contains("ReadOnly", gpo.Capabilities, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("ReadOnly", dns.Capabilities, StringComparer.OrdinalIgnoreCase);
     }
 
     private string CreateSamplePluginModule(string name)

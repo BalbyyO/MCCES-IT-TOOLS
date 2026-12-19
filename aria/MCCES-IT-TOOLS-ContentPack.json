@@ -1,11 +1,11 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "id": "com.mccesittools.aria.contentpack",
   "name": "MCCES-IT-TOOLS - Security & Anomaly Content Pack",
   "namespace": "MCCESITTools",
-  "version": "1.0.1",
+  "version": "2.0.1",
   "author": "MCCES-IT-TOOLS",
-  "description": "VMware Aria Operations for Logs Content Pack for MCCES-IT-TOOLS JSONL audit logs (STIG security alerts, spike detection, failure heatmap, and correlation_id forensic table).",
+  "description": "VMware Aria Operations for Logs Content Pack for MCCES-IT-TOOLS v2.0.1 JSONL audit logs (STIG security alerts, LAPS/PIN/DHCP monitoring, GPO/DNS read-only audit, spike detection, failure heatmap, and correlation_id forensic table).",
   "importInstructions": [
     "1. Open VMware Aria Operations for Logs -> Content Packs -> Import Content Pack.",
     "2. Upload aria/MCCES-IT-TOOLS-ContentPack.json and import as a User Content Pack (or Admin Content Pack).",
@@ -127,6 +127,76 @@
         ]
       },
       "recommendation": "Audit initiator_upn and reason_ticket entries immediately to verify legitimate break-fix recovery operations."
+    },
+    {
+      "id": "alert-ad-guid-path-drift",
+      "name": "MCCES-IT-TOOLS WARN: AD Object GUID Path Drift Detected (event_id = 1040)",
+      "description": "Alert when an OU or security group DN referenced in operational-mappings.json has moved or been renamed (1040) or synced (1041).",
+      "alertType": "IMMEDIATE",
+      "severity": "WARNING",
+      "enabled": true,
+      "query": {
+        "constraints": [
+          { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+          { "field": "event_id", "operator": "EQUALS", "value": 1040 }
+        ]
+      },
+      "recommendation": "Open Settings -> Sync AD Health to inspect drifted DNs and accept updated paths after confirming change control."
+    },
+    {
+      "id": "alert-laps-decrypt-denied",
+      "name": "MCCES-IT-TOOLS SECURITY: Encrypted Windows LAPS Decryption Denied (event_id = 2053)",
+      "description": "Immediate alert when an operator attempts to decrypt Windows LAPS without valid AD RBAC delegation (event_id = 2053).",
+      "alertType": "IMMEDIATE",
+      "severity": "HIGH",
+      "enabled": true,
+      "query": {
+        "constraints": [
+          { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+          { "field": "event_id", "operator": "EQUALS", "value": 2053 }
+        ]
+      },
+      "recommendation": "Confirm operator membership in your configured LAPS Decryptor RBAC group and verify reason_ticket authorization."
+    },
+    {
+      "id": "alert-bitlocker-pin-reset",
+      "name": "MCCES-IT-TOOLS SECURITY: Online BitLocker PIN Reset Executed (event_id = 2057)",
+      "description": "Immediate audit alert whenever an online atomic BitLocker PIN reset runs (PIN value is never logged).",
+      "alertType": "IMMEDIATE",
+      "severity": "HIGH",
+      "enabled": true,
+      "query": {
+        "constraints": [
+          { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+          { "field": "event_id", "operator": "EQUALS", "value": 2057 }
+        ]
+      },
+      "recommendation": "Correlate target hostname, operator_sam, and reason_ticket against service desk tickets."
+    },
+    {
+      "id": "alert-dhcp-write-operations",
+      "name": "MCCES-IT-TOOLS SECURITY: DHCP Reservation / Lease / Failover Change (event_id 7010-7014)",
+      "description": "Alerts on any RBAC-gated DHCP write action (convert/create/remove reservation, clear lease, or failover replication).",
+      "alertType": "IMMEDIATE",
+      "severity": "WARNING",
+      "enabled": true,
+      "query": {
+        "logicalOperator": "AND",
+        "constraints": [
+          { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+          {
+            "logicalOperator": "OR",
+            "constraints": [
+              { "field": "event_id", "operator": "EQUALS", "value": 7010 },
+              { "field": "event_id", "operator": "EQUALS", "value": 7011 },
+              { "field": "event_id", "operator": "EQUALS", "value": 7012 },
+              { "field": "event_id", "operator": "EQUALS", "value": 7013 },
+              { "field": "event_id", "operator": "EQUALS", "value": 7014 }
+            ]
+          }
+        ]
+      },
+      "recommendation": "Verify authorized DHCP administration for target scope and IP/MAC binding."
     }
   ],
   "dashboards": [
@@ -177,6 +247,52 @@
           "query": {
             "constraints": [
               { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" }
+            ]
+          }
+        },
+        {
+          "id": "widget-recovery-vault-v2-activity",
+          "title": "Recovery Vault v2 Activity (LAPS 2050-2053, Escrow 2056, PIN Reset 2057)",
+          "chartType": "TABLE",
+          "columns": [ "timestamp_utc", "event_id", "operator_sam", "target", "outcome", "correlation_id", "message" ],
+          "sortBy": "timestamp_utc",
+          "sortDirection": "DESC",
+          "query": {
+            "logicalOperator": "AND",
+            "constraints": [
+              { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+              {
+                "logicalOperator": "OR",
+                "constraints": [
+                  { "field": "event_id", "operator": "EQUALS", "value": 2050 },
+                  { "field": "event_id", "operator": "EQUALS", "value": 2051 },
+                  { "field": "event_id", "operator": "EQUALS", "value": 2052 },
+                  { "field": "event_id", "operator": "EQUALS", "value": 2053 },
+                  { "field": "event_id", "operator": "EQUALS", "value": 2055 },
+                  { "field": "event_id", "operator": "EQUALS", "value": 2056 },
+                  { "field": "event_id", "operator": "EQUALS", "value": 2057 }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "widget-gpo-dns-dhcp-diagnostics",
+          "title": "GPO / DNS / DHCP Diagnostics & Writes (5001-5099, 6001-6099, 7001-7099)",
+          "chartType": "BAR",
+          "groupBy": [ "plugin_id", "action_name" ],
+          "query": {
+            "logicalOperator": "AND",
+            "constraints": [
+              { "field": "application", "operator": "EQUALS", "value": "mcces-it-tools" },
+              {
+                "logicalOperator": "OR",
+                "constraints": [
+                  { "field": "plugin_id", "operator": "EQUALS", "value": "Mod.ADGPO" },
+                  { "field": "plugin_id", "operator": "EQUALS", "value": "Mod.DNS" },
+                  { "field": "plugin_id", "operator": "EQUALS", "value": "Mod.DHCP" }
+                ]
+              }
             ]
           }
         }

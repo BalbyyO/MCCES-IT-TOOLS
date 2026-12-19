@@ -1,6 +1,6 @@
 ﻿@{
     RootModule        = 'Mod.ADComputers.psm1'
-    ModuleVersion     = '1.0.1'
+    ModuleVersion     = '2.0.1'
     GUID              = 'b9f52e6d-4e0c-4b73-9d2f-3a5e0c8b2002'
     Author            = 'MCCES-IT-TOOLS'
     CompanyName       = 'MCCES-IT-TOOLS'

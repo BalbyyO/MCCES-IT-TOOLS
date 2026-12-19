@@ -2,6 +2,28 @@
 
 All notable changes to **MCCES-IT-TOOLS** are documented in this file.
 
+## [2.0.1] - 2026-12-19
+
+### Major Upgrade — Unified Tier 1 / Tier 2 Jump-Box Operations Console
+- **Dynamic AD Topology, Schema v2 & Clear-Box Settings (`Workbench.Core` + Tab 7):**
+  - Added non-breaking in-memory Schema `1.0` → `2.0` migration (`ConfigSchemaMigrator` + `LenientSchemaVersionConverter`) storing both immutable `ObjectGuid` and cached `DistinguishedName` for OUs and security groups.
+  - Built `AdTopologyService` with live nested child-OU discovery, RBAC-gated `+ Create Sub-OU`, and **Sync AD Health** GUID drift detection (`PATH DRIFT` badge + 1-click **Accept Updated Path**, Event IDs `1040`/`1041`).
+  - Added dual configurable `UpnFormatMode` (`EnterpriseEmployeeId` for `{EmployeeID}@{UpnDomain}` and `DodAffiliationCode` for backward-compatible `{EDIPI}{117274|117272}@{UpnDomain}`), `DnsServers[]`, `DhcpServers[]`, optional `EndpointManagerBitLockerSource`, and **Granular RBAC Matrix** in `core-security.json`.
+  - Allowed multi-label `.local` FQDNs (`>= 3` labels, e.g., `dc01.corp.example.local`) in `EndpointValidator` and all 8 plugins while still blocking single-label `*.local`, `localhost`, and IP literals.
+- **New PowerShell 7.6 LTS Plugins (`v2.0.1`, 47/47 Pester, 0 PSScriptAnalyzer findings):**
+  - **`Mod.ADGPO` (Event IDs `5001–5099`):** Strictly `READ-ONLY` GPO Inspector (`Capabilities = @('ReadOnly')`) walking `gPLink`/`gPOptions` natively (avoiding PowerShell 7.6 `Get-GPInheritance` remoting bug), Base-scoped `tokenGroups` Security Filtering, per-GUID cached `Get-GPOReport -ReportType Xml` parsed via XXE-safe `ConvertFrom-SafeXmlString`, Simulated RSoP, and CSV formula-safe export.
+  - **`Mod.DNS` (Event IDs `6001–6099`):** Strictly `READ-ONLY` DNS Explorer over WSMan `CimSession` (`-OperationTimeoutSec 15`), supporting multi-zone search, `A ↔ PTR` mismatch detection, duplicate IP scanning, stale record filtering, and AD computer orphan cross-checks.
+  - **`Mod.DHCP` (Event IDs `7001–7099`):** DHCP Scope Dashboard (utilization bars + Options `003`/`006`/`015`/`066`/`067`/`150`), lease search (`SEP<MAC>`), `BAD_ADDRESS` conflict scanner, and `SG-IT-DhcpAdmins` RBAC + dry-run-gated write operations (`ConvertLeaseToReservation`, `CreateReservation`, `RemoveReservation`, `ClearLease`, `InvokeFailoverReplication`).
+- **Upgraded Recovery Vault (`Mod.ADRecovery`, Event IDs `2050–2057`):**
+  - Fixed LAPS priority to decrypt **Encrypted Windows LAPS** first (`Get-LapsADPassword -DomainController <dc> -AsPlainText`) → Cleartext → Legacy LAPS, emitting Event `2053` on unauthorized decryption.
+  - Added **LAPS Password History** (`2052`), **Read-Only Room Escrow Health Scan** (`2056`, zero secrets), multi-key BitLocker recovery sorted newest-first (`2055`), and gated **Online Atomic BitLocker PIN Reset** (`2057`, 100% remote `Win32_EncryptableVolume.ChangePIN()` / `ProtectKeyWithTPMAndPIN()` + `BackupRecoveryInformationToActiveDirectory()` with PIN never logged).
+- **Upgraded `Mod.ADUsers` (`v2.0.1`):** Dual UPN modes, dynamic child-OU override, and optional `OffboardingTargetOuDn` `Move-ADObject` on `DisableUser`.
+- **WPF UI & 360° Host Lookup (`impeccable` Dark & Light Themes):**
+  - Replaced Aero2 bleed with native `ControlTemplate`s for `TabItem`, `ComboBox`, `ComboBoxItem`, `Button`, and `ProgressBar` plus Clear-Box card styles and semantic status pills.
+  - Expanded shell to **7 operational tabs** including **360° Host Lookup** with 1-click **Open in Recovery Vault →** (preserving `ReasonTicket` gate) and inline DHCP Option `150` quick-check in Room Swap.
+- **Security Patch:** Pinned `System.Net.Http.WinHttpHandler` to `10.0.16` in `Workbench.PluginHost.csproj` to resolve `NU1902` (`GHSA-8965-ccpx-x224`).
+- **Aria Pack & Documentation:** Updated `aria/MCCES-IT-TOOLS-ContentPack.json` to `v2.0.1`, regenerated 15 sanitized annotated WPF screenshots (`corp.example.local` placeholders), and expanded `docs-site/` into a universal all-skill-level offline portal.
+
 ## [1.0.1] - 2026-12-03
 
 ### Security & Vulnerability Remediation (CISA KEV & CVE.org Audit)

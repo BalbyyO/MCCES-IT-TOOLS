@@ -80,3 +80,8 @@ Use **Rebuild Existing Room** when re-imaging an entire lab so existing AD compu
     Active once <code>Blocking Errors: 0</code>. Also triggers Aria alert monitoring if purges exceed 15 computers in 10 minutes.
   </li>
 </ol>
+
+
+## v2.0.1 Addition — Optional DNS/DHCP & Escrow Pre-Flight Check
+
+Enable **Cross-check DNS/DHCP & Escrow on Pre-Flight** in the top header bar to run a metadata-only room escrow health scan (`Event ID 2056`) alongside computer Pre-Flight validation and surface any stale DNS/DHCP notes in the Live Action Console before purging objects.

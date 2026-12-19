@@ -23,6 +23,9 @@ BeforeAll {
     if (-not (Get-Command -Name 'Set-ADUser' -ErrorAction SilentlyContinue)) {
         function global:Set-ADUser { param($Identity, $Description, $Server, $Confirm) }
     }
+    if (-not (Get-Command -Name 'Move-ADObject' -ErrorAction SilentlyContinue)) {
+        function global:Move-ADObject { param($Identity, $TargetPath, $Server, [bool]$Confirm) }
+    }
 
     Import-Module -Name $script:ManifestPath -Force
 }
@@ -200,5 +203,52 @@ Describe 'Mod.ADUsers' {
         $results[0].Success | Should -BeFalse
         $results[0].Status | Should -Be 'ValidationFailed'
         Should -Invoke -ModuleName Mod.ADUsers New-ADUser -Times 0
+    }
+
+    It 'supports EnterpriseEmployeeId UPN mode, dynamic child-OU override, and OffboardingTargetOuDn move' {
+        $entConfig = [PSCustomObject]@{
+            NamingRules = [PSCustomObject]@{
+                UpnFormatMode           = 'EnterpriseEmployeeId'
+                UpnDomain               = 'corp.example.local'
+                MaxSamAccountNameLength = 20
+            }
+            Courses = @(
+                [PSCustomObject]@{
+                    CourseCode            = 'PRGA'
+                    TargetUserOuDn        = 'OU=Program-A,OU=Accounts,DC=corp,DC=example,DC=local'
+                    OffboardingTargetOuDn = 'OU=PendingDeletion,OU=Admin,DC=corp,DC=example,DC=local'
+                    DefaultSecurityGroups = @('SG-ProgramA-Trainees')
+                }
+            )
+        }
+        $entCtx = $script:Context | Select-Object *
+        $entCtx.PinnedDcFqdn = 'dc01.corp.example.local'
+        $entCtx.CourseCode = 'PRGA'
+        $childOu = 'OU=Cohort-01,OU=Program-A,OU=Accounts,DC=corp,DC=example,DC=local'
+
+        Mock -ModuleName Mod.ADUsers Get-ADUser { return $null }
+        Mock -ModuleName Mod.ADUsers Get-ADObject { return $null }
+        Mock -ModuleName Mod.ADUsers New-ADUser {}
+        Mock -ModuleName Mod.ADUsers Add-ADGroupMember {}
+
+        $pf = Test-PluginPreFlight -Context $entCtx -Items @([PSCustomObject]@{ EmployeeId = 'EMP1042'; FirstName = 'Alex'; LastName = 'Miller'; OrganizationalUnit = $childOu }) -Config $entConfig
+        $pf[0].Success | Should -BeTrue
+        $pf[0].AfterState.UserPrincipalName | Should -Be 'EMP1042@corp.example.local'
+        $pf[0].AfterState.OrganizationalUnit | Should -Be $childOu
+
+        Mock -ModuleName Mod.ADUsers Get-ADUser {
+            return [PSCustomObject]@{ SamAccountName = 'alex.miller'; DistinguishedName = "CN=Miller Alex,$childOu"; Enabled = $true }
+        }
+        Mock -ModuleName Mod.ADUsers Disable-ADAccount {}
+        Mock -ModuleName Mod.ADUsers Set-ADUser {}
+        Mock -ModuleName Mod.ADUsers Move-ADObject {
+            param($TargetPath)
+            $TargetPath | Should -Be 'OU=PendingDeletion,OU=Admin,DC=corp,DC=example,DC=local'
+        }
+        $entCtx.ActionName = 'DisableUser'
+        $off = Invoke-PluginAction -Context $entCtx -Items @([PSCustomObject]@{ SamAccountName = 'alex.miller' }) -Config $entConfig
+        $off[0].Success | Should -BeTrue
+        $off[0].AfterState.MovedToOu | Should -Be 'OU=PendingDeletion,OU=Admin,DC=corp,DC=example,DC=local'
+        Should -Invoke -ModuleName Mod.ADUsers Move-ADObject -Times 1
     }
 }

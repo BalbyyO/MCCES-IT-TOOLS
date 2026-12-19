@@ -17,6 +17,9 @@ public sealed partial class RosterImporter
     [GeneratedRegex(@"^\d{10}$", RegexOptions.CultureInvariant)]
     private static partial Regex EdipiAllowlistRegex();
 
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._\-]{2,31}$", RegexOptions.CultureInvariant)]
+    private static partial Regex EmployeeIdAllowlistRegex();
+
     [GeneratedRegex(@"^[A-Za-z][A-Za-z\s'\-]{0,63}$", RegexOptions.CultureInvariant)]
     private static partial Regex PersonNameAllowlistRegex();
 
@@ -26,7 +29,7 @@ public sealed partial class RosterImporter
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._\-]{0,31}$", RegexOptions.CultureInvariant)]
     private static partial Regex CourseCodeAllowlistRegex();
 
-    public RosterImportResult ImportFile(string filePath)
+    public RosterImportResult ImportFile(string filePath, string? upnFormatMode = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         if (!File.Exists(filePath))
@@ -37,13 +40,13 @@ public sealed partial class RosterImporter
         var ext = Path.GetExtension(filePath).ToLowerInvariant();
         return ext switch
         {
-            ".xlsx" => ImportXlsx(filePath),
-            ".csv" => ImportCsv(filePath),
+            ".xlsx" => ImportXlsx(filePath, upnFormatMode),
+            ".csv" => ImportCsv(filePath, upnFormatMode),
             _ => throw new NotSupportedException($"Unsupported roster file extension '{ext}'. Expected '.xlsx' or '.csv'.")
         };
     }
 
-    public RosterImportResult ImportXlsx(string filePath)
+    public RosterImportResult ImportXlsx(string filePath, string? upnFormatMode = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ValidateInputFileSafety(filePath);
@@ -87,19 +90,19 @@ public sealed partial class RosterImporter
             rows.Add((r, cells));
         }
 
-        return ParseRows(rows);
+        return ParseRows(rows, upnFormatMode);
     }
 
-    public RosterImportResult ImportCsv(string filePath)
+    public RosterImportResult ImportCsv(string filePath, string? upnFormatMode = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ValidateInputFileSafety(filePath);
         using var reader = new StreamReader(filePath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var content = reader.ReadToEnd();
-        return ImportCsvContent(content);
+        return ImportCsvContent(content, upnFormatMode);
     }
 
-    public RosterImportResult ImportCsvContent(string csvContent)
+    public RosterImportResult ImportCsvContent(string csvContent, string? upnFormatMode = null)
     {
         ArgumentNullException.ThrowIfNull(csvContent);
 
@@ -108,10 +111,10 @@ public sealed partial class RosterImporter
             .Select((cells, idx) => (RowNumber: idx + 1, Cells: cells))
             .ToList();
 
-        return ParseRows(rows);
+        return ParseRows(rows, upnFormatMode);
     }
 
-    private static RosterImportResult ParseRows(IReadOnlyList<(int RowNumber, List<string> Cells)> rows)
+    private static RosterImportResult ParseRows(IReadOnlyList<(int RowNumber, List<string> Cells)> rows, string? upnFormatMode = null)
     {
         var diagnostics = new List<RosterValidationDiagnostic>();
         var validRows = new List<RosterEntry>();
@@ -196,14 +199,20 @@ public sealed partial class RosterImporter
                 }
             }
 
-            if (!EdipiAllowlistRegex().IsMatch(edipi))
+            var isEnterpriseIdMode = string.Equals(upnFormatMode, "EnterpriseEmployeeId", StringComparison.OrdinalIgnoreCase);
+            var idValid = isEnterpriseIdMode
+                ? EmployeeIdAllowlistRegex().IsMatch(edipi)
+                : EdipiAllowlistRegex().IsMatch(edipi);
+            if (!idValid)
             {
                 diagnostics.Add(new RosterValidationDiagnostic(
                     rowNumber,
                     "EDIPI",
                     RosterDiagnosticSeverity.Error,
                     "INVALID_EDIPI",
-                    "EDIPI must be exactly 10 numeric digits.",
+                    isEnterpriseIdMode
+                        ? "EmployeeID must be 3-32 alphanumeric characters (., _, - allowed)."
+                        : "EDIPI must be exactly 10 numeric digits.",
                     edipi));
                 rowHasError = true;
             }
@@ -337,7 +346,7 @@ public sealed partial class RosterImporter
             var normalized = NormalizeHeader(headers[i]);
             var canonical = normalized switch
             {
-                "edipi" or "dodid" or "dodnumber" => "EDIPI",
+                "edipi" or "dodid" or "dodnumber" or "employeeid" or "empid" or "userid" => "EDIPI",
                 "firstname" or "first" or "givenname" => "FirstName",
                 "lastname" or "last" or "surname" => "LastName",
                 "rank" or "grade" or "paygrade" => "Rank",

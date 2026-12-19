@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using Workbench.Contracts.Serialization;
+
 namespace Workbench.Contracts.Config;
 
 /// <summary>
@@ -5,7 +8,8 @@ namespace Workbench.Contracts.Config;
 /// </summary>
 public sealed record CoreSecurityConfig
 {
-    public string SchemaVersion { get; init; } = "1.0";
+    [JsonConverter(typeof(LenientSchemaVersionConverter))]
+    public string SchemaVersion { get; init; } = "2.0";
     public EnvironmentSecurityConfig Environment { get; init; } = new();
     public RbacConfig Rbac { get; init; } = new();
     public AuditLoggingConfig Audit { get; init; } = new();
@@ -13,7 +17,7 @@ public sealed record CoreSecurityConfig
 }
 
 /// <summary>
-/// Active Directory, Authenticode code-signing, and CUCM secret protection settings.
+/// Active Directory, DNS/DHCP, Authenticode code-signing, and CUCM/BitLocker source settings.
 /// </summary>
 public sealed record EnvironmentSecurityConfig
 {
@@ -21,6 +25,9 @@ public sealed record EnvironmentSecurityConfig
     public string DomainNetBios { get; init; } = string.Empty;
     public string SiteCode { get; init; } = string.Empty;
     public IReadOnlyList<string> DomainControllers { get; init; } = [];
+    public IReadOnlyList<string> DnsServers { get; init; } = [];
+    public IReadOnlyList<string> DhcpServers { get; init; } = [];
+    public EndpointManagerBitLockerSourceConfig? EndpointManagerBitLockerSource { get; init; }
     public IReadOnlyList<string> AllowedCodeSigningThumbprints { get; init; } = [];
     public bool RequireAuthenticodeForPlugins { get; init; } = true;
     public bool RequireTimestampOnSignature { get; init; }
@@ -32,13 +39,45 @@ public sealed record EnvironmentSecurityConfig
 }
 
 /// <summary>
-/// Role-based access control group mappings for Lead Admins and IT Admins.
+/// Pluggable future integration slot for external Endpoint Manager (MECM/Intune) BitLocker recovery sources.
+/// </summary>
+public sealed record EndpointManagerBitLockerSourceConfig
+{
+    public bool Enabled { get; init; }
+    public string ProviderName { get; init; } = "None";
+    public string EndpointUrl { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Role-based access control group mappings for Lead Admins, Tier 1/2 Admins, and granular features.
 /// </summary>
 public sealed record RbacConfig
 {
     public string LeadAdminGroupName { get; init; } = string.Empty;
     public IReadOnlyList<string> LeadAdminGroups { get; init; } = [];
     public IReadOnlyList<string> ItAdminGroups { get; init; } = [];
+    public GranularRbacMatrixConfig Matrix { get; init; } = new();
+}
+
+/// <summary>
+/// Fine-grained feature-to-AD-group authorization matrix introduced in Schema v2.
+/// Empty feature lists fall back cleanly to <see cref="RbacConfig.LeadAdminGroups"/> or <see cref="RbacConfig.ItAdminGroups"/>.
+/// </summary>
+public sealed record GranularRbacMatrixConfig
+{
+    public IReadOnlyList<string> CoreSecurity { get; init; } = [];
+    public IReadOnlyList<string> OperationalMappings { get; init; } = [];
+    public IReadOnlyList<string> BulkProvisioning { get; init; } = [];
+    public IReadOnlyList<string> CreateSubOu { get; init; } = [];
+    public IReadOnlyList<string> ComputerLifecycle { get; init; } = [];
+    public IReadOnlyList<string> LapsDecrypt { get; init; } = [];
+    public IReadOnlyList<string> BitLockerRecovery { get; init; } = [];
+    public IReadOnlyList<string> BitLockerPinReset { get; init; } = [];
+    public IReadOnlyList<string> GpoInspector { get; init; } = [];
+    public IReadOnlyList<string> DnsExplorer { get; init; } = [];
+    public IReadOnlyList<string> DhcpRead { get; init; } = [];
+    public IReadOnlyList<string> DhcpWrite { get; init; } = [];
+    public IReadOnlyList<string> RoomSwap { get; init; } = [];
 }
 
 /// <summary>
@@ -67,7 +106,14 @@ public sealed record AuditLoggingConfig
         "recoveryPassword",
         "msFVE-RecoveryPassword",
         "msLAPS-Password",
+        "msLAPS-EncryptedPassword",
+        "msLAPS-EncryptedPasswordHistory",
         "ms-Mcs-AdmPwd",
+        "lapsPasswordHistory",
+        "pin",
+        "newPin",
+        "temporaryPin",
+        "bitlockerPin",
         "secret",
         "token"
     ];

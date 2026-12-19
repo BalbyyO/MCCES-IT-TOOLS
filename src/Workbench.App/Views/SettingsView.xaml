@@ -62,28 +62,116 @@
 
             <!-- 5 Settings Sub-Tabs -->
             <TabControl Grid.Row="2">
-                <!-- Sub-tab 1: Courses & OUs -->
+                <!-- Sub-tab 1: Clear-Box Courses & OUs -->
                 <TabItem Header="Courses &amp; OUs">
                     <Grid Margin="10">
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="145" />
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <DataGrid Grid.Row="0" ItemsSource="{Binding Courses}" SelectedItem="{Binding SelectedCourse}">
+
+                        <DataGrid Grid.Row="0" ItemsSource="{Binding Courses}" SelectedItem="{Binding SelectedCourse}" Margin="0,0,0,10">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Course Code" Binding="{Binding CourseCode, UpdateSourceTrigger=PropertyChanged}" Width="110" />
-                                <DataGridTextColumn Header="Display Name" Binding="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" Width="180" />
-                                <DataGridTextColumn Header="Target User OU DN" Binding="{Binding TargetUserOuDn, UpdateSourceTrigger=PropertyChanged}" Width="*" />
-                                <DataGridTextColumn Header="Security Groups (CSV)" Binding="{Binding DefaultSecurityGroupsCsv, UpdateSourceTrigger=PropertyChanged}" Width="220" />
-                                <DataGridTextColumn Header="Exp Days" Binding="{Binding DefaultAccountExpirationDays, UpdateSourceTrigger=PropertyChanged}" Width="80" />
+                                <DataGridTextColumn Header="Display Name" Binding="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" Width="200" />
+                                <DataGridTextColumn Header="Parent User OU DN" Binding="{Binding TargetUserOuDn, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                <DataGridTextColumn Header="OU Health" Binding="{Binding TargetUserOuHealth}" Width="105" IsReadOnly="True" />
                             </DataGrid.Columns>
                         </DataGrid>
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
-                            <Button Content="Add Course" Command="{Binding AddCourseCommand}" Margin="0,0,8,0" />
-                            <Button Content="Remove Selected" Command="{Binding RemoveCourseCommand}" Margin="0,0,16,0" />
-                            <Button Content="Browse OU..." Command="{Binding BrowseCourseOuCommand}" Margin="0,0,8,0" />
-                            <Button Content="Browse Group..." Command="{Binding BrowseCourseGroupCommand}" />
-                        </StackPanel>
+
+                        <!-- 4 Clear-Box Mapping Cards -->
+                        <UniformGrid Grid.Row="1" Columns="2" Rows="2" DataContext="{Binding SelectedCourse}">
+                            <Border Style="{StaticResource ClearBoxCardStyle}" Margin="0,0,6,6">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <Border DockPanel.Dock="Right">
+                                            <Border.Style>
+                                                <Style TargetType="{x:Type Border}" BasedOn="{StaticResource StatusPillStyle}">
+                                                    <Setter Property="Background" Value="{DynamicResource SyncedPillBgBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource SyncedPillFgBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding TargetUserOuHealth}" Value="PATH DRIFT">
+                                                            <Setter Property="Background" Value="{DynamicResource DriftPillBgBrush}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource DriftPillFgBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TargetUserOuHealth}" Value="MISSING">
+                                                            <Setter Property="Background" Value="{DynamicResource MissingPillBgBrush}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource MissingPillFgBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding TargetUserOuHealth}" FontSize="10.5" FontWeight="Bold">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="{x:Type TextBlock}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource SyncedPillFgBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding TargetUserOuHealth}" Value="PATH DRIFT">
+                                                                <Setter Property="Foreground" Value="{DynamicResource DriftPillFgBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding TargetUserOuHealth}" Value="MISSING">
+                                                                <Setter Property="Foreground" Value="{DynamicResource MissingPillFgBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                        <TextBlock Text="Box 1 — Target Accounts Parent OU" FontWeight="Bold" />
+                                    </DockPanel>
+                                    <TextBox Text="{Binding TargetUserOuDn, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11.5" Margin="0,0,0,6" />
+                                    <CheckBox Content="Enable dynamic nested child-OU discovery (cohorts)" IsChecked="{Binding EnableDynamicChildOus}" />
+                                    <TextBlock Text="{Binding TargetUserOuDriftedDn, StringFormat='Drifted live path: {0}'}" Foreground="{DynamicResource WarnBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HasOuPathDrift, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource ClearBoxCardStyle}" Margin="6,0,0,6">
+                                <StackPanel>
+                                    <TextBlock Text="Box 2 — Target Computers OU (via Rooms Tab)" FontWeight="Bold" Margin="0,0,0,6" />
+                                    <TextBlock Text="Map each classroom's workstation OU in the 'Rooms &amp; 8811 Hardware' sub-tab. Use 'Sync AD Health' below to verify GUID drift across all Courses and Rooms." TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource ClearBoxCardStyle}" Margin="0,6,6,0">
+                                <StackPanel>
+                                    <TextBlock Text="Box 3 — Default Security Groups (Any OU Tree)" FontWeight="Bold" Margin="0,0,0,6" />
+                                    <TextBox Text="{Binding DefaultSecurityGroupsCsv, UpdateSourceTrigger=PropertyChanged}" FontSize="11.5" Margin="0,0,0,6" />
+                                    <ItemsControl ItemsSource="{Binding SecurityGroupChips}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource StatusPillStyle}" Background="{DynamicResource ReadOnlyPillBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" Margin="0,0,6,4">
+                                                    <TextBlock Text="{Binding}" Foreground="{DynamicResource ReadOnlyPillFgBrush}" FontSize="11" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource ClearBoxCardStyle}" Margin="6,6,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Box 4 — Offboarding / Quarantine Target OU" FontWeight="Bold" Margin="0,0,0,6" />
+                                    <TextBox Text="{Binding OffboardingTargetOuDn, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11.5" ToolTip="Optional OU move target during Class Teardown (DisableUser)" Margin="0,0,0,6" />
+                                    <TextBlock Text="Optional: during Class Teardown, disabled accounts are moved here automatically." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <DockPanel Grid.Row="2" Margin="0,10,0,0">
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                <Button Content="Add Course" Command="{Binding AddCourseCommand}" Margin="0,0,6,0" />
+                                <Button Content="Remove Selected" Command="{Binding RemoveCourseCommand}" Margin="0,0,10,0" />
+                                <Button Content="Browse OU..." Command="{Binding BrowseCourseOuCommand}" Margin="0,0,6,0" />
+                                <Button Content="Browse Group..." Command="{Binding BrowseCourseGroupCommand}" Margin="0,0,12,0" />
+                                <Button Content="Sync AD Health" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding SyncAdHealthCommand}" Margin="0,0,6,0" />
+                                <Button Content="Accept Updated Path" Command="{Binding AcceptUpdatedPathCommand}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding DriftSummary}" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" Margin="10,0,0,0" />
+                        </DockPanel>
                     </Grid>
                 </TabItem>
 
@@ -147,6 +235,9 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                            <TextBlock Text="UPN Format Mode" FontWeight="SemiBold" Margin="0,0,0,2" />
+                            <ComboBox ItemsSource="{Binding AvailableUpnFormatModes}" SelectedItem="{Binding UpnFormatMode}" Margin="0,0,0,8" />
+
                             <TextBlock Text="UPN Domain" FontWeight="SemiBold" Margin="0,0,0,2" />
                             <TextBox Text="{Binding UpnDomain, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
 
@@ -214,6 +305,10 @@
                                     <TextBox Text="{Binding DomainFqdn, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
                                     <TextBlock Text="Domain Controllers (CSV)" FontWeight="SemiBold" />
                                     <TextBox Text="{Binding DomainControllersCsv, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+                                    <TextBlock Text="DNS Servers (CSV)" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding DnsServersCsv, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+                                    <TextBlock Text="DHCP Servers (CSV)" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding DhcpServersCsv, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
                                     <TextBlock Text="Allowed Code Signing Thumbprints (CSV)" FontWeight="SemiBold" />
                                     <TextBox Text="{Binding AllowedThumbprintsCsv, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
                                     <CheckBox Content="Require Authenticode for PowerShell Plugins" IsChecked="{Binding RequireAuthenticodeForPlugins}" Margin="0,0,0,8" />
@@ -225,6 +320,14 @@
                                     <TextBox Text="{Binding CucmSecretFilePath, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
                                     <TextBlock Text="LeadAdminGroupName" FontWeight="SemiBold" />
                                     <TextBox Text="{Binding LeadAdminGroupName, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+                                    <TextBlock Text="RBAC — LAPS Decryptors (CSV)" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding RbacLapsDecryptCsv, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" />
+                                    <TextBlock Text="RBAC — DHCP Write Admins (CSV)" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding RbacDhcpWriteCsv, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" />
+                                    <TextBlock Text="RBAC — Create Sub-OU / BitLocker PIN Reset (CSV)" FontWeight="SemiBold" />
+                                    <TextBox Text="{Binding RbacCreateSubOuCsv, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" />
+                                    <TextBox Text="{Binding RbacBitLockerPinResetCsv, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6" ToolTip="BitLocker Online PIN Reset RBAC groups" />
+                                    <CheckBox Content="Enable Endpoint Manager BitLocker Source (Optional)" IsChecked="{Binding EndpointManagerEnabled}" Margin="0,4,0,4" />
                                     <TextBlock Text="Max Backup Revisions" FontWeight="SemiBold" />
                                     <TextBox Text="{Binding MaxBackupRevisions, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left" />
                                 </StackPanel>
